@@ -151,7 +151,9 @@ taking it out of a room, works here.
 - **Changing room in the form of a thing** takes its count along (`move_stock`), to the first of the
   new rooms when it gets several, or else to the first room it stays in that nobody has counted.
   What was counted without a room goes to the first room the thing gets, so that it is not counted
-  twice. Where a change stops halfway, saving again finishes it.
+  twice. The count is moved first and the box written afterwards, so where a change stops halfway,
+  the count is in one room, and saving again finishes it. Only several amounts that have no sum are
+  moved last, since a box cannot be written beside them.
 - **✕ on a thing in a room** says it is out there. Grotti has no way to say that a thing no
   longer belongs in a room. A thing that is out everywhere and has no spot is shown as out,
   without a room.

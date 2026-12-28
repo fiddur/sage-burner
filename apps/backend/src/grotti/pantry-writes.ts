@@ -12,7 +12,7 @@ import type { GrottiWork } from './sync.ts'
 import { pantryItem, pantryItemPlace, pantryPlace } from '../db/schema.ts'
 import { bringStock, bringThings, itemsToBring, thingsIn } from './bringing.ts'
 import { applyThings, applyThingsIn, itemsOf, linkItem, takeOutOfPlace } from './copy.ts'
-import { heldCount, totalsOf } from './counts.ts'
+import { totalsOf } from './counts.ts'
 import { COUNT_FIRST } from './refusal.ts'
 
 export interface PantryWriting extends GrottiWork {
@@ -201,37 +201,60 @@ export interface Putting extends PantryPlacement {
   from?: string | undefined
 }
 
-const whatIsMoved = (
+const isOutEverywhere = (
   { stock }: GrottiThing,
+  placings: NonNullable<ReturnType<typeof itemNow>>['placings'],
+): boolean => placings.length === 0 && stock.length > 0 && stock.every(({ level }) => level === 'out')
+
+const whatIsMoved = (
+  thing: GrottiThing,
   placings: NonNullable<ReturnType<typeof itemNow>>['placings'],
   { place_id, from }: Putting,
 ) => {
-  const rowIn = (wanted: string | null) => stock.find((one) => one.place_id === wanted)
+  const rowIn = (wanted: string | null) => thing.stock.find((one) => one.place_id === wanted)
   const listed = placings.find((one) => one.place_id === place_id)
   const left = placings.find((one) => one.place_id === from && from !== place_id)
   const row = listed && rowIn(listed.grotti_place_id)
   const isItsFirstCount =
     placings.every((one) => one.place_id === place_id) && (row === undefined || row.level === 'not_counted')
   const takes_from = left ?? (isItsFirstCount ? { grotti_place_id: null } : undefined)
+  const moving = takes_from && rowIn(takes_from.grotti_place_id)
 
   return {
-    row,
-    moving: takes_from && rowIn(takes_from.grotti_place_id),
+    moving: isThere(moving) ? moving : undefined,
     left: left?.place_id,
-    isOut: placings.length === 0 && stock.length > 0 && stock.every(({ level }) => level === 'out'),
+    isOut: row === undefined && (isOutEverywhere(thing, placings) || moving?.level === 'out'),
+    amounts: [row, moving].flatMap((one) => one?.amounts ?? []),
   }
 }
 
-const countToPut = (
-  { row, moving, isOut }: ReturnType<typeof whatIsMoved>,
-  { place_id }: Putting,
-  unit: string,
-): ReturnType<typeof countAgain> =>
-  row === undefined && (isOut || moving?.level === 'out')
-    ? { level: 'out' }
-    : countAgain(row && heldCount(row, place_id), unit)
-
 const NOTHING_TO_DO: Done = { ok: true }
+
+const writeSpot = async (
+  { db, now, at, by }: PantryWriting,
+  { item_id, thing_id, isOut }: { item_id: string; thing_id: string; isOut: boolean },
+  { place_id, spot }: Putting,
+): Promise<Done> => {
+  const item = itemNow(db, item_id)
+  const grotti_place_id = grottiPlaceOf(db, place_id)
+  if (item === undefined || grotti_place_id === undefined) return NOT_FOUND
+
+  if (item.placings.some((one) => one.place_id === place_id && one.spot === spot)) return NOTHING_TO_DO
+
+  const held = item.counts.find((one) => one.place_id === place_id)
+  const count = isOut ? { level: 'out' as const } : countAgain(held, item.unit)
+  if (count === undefined) return CANNOT_BE_SAID
+
+  const answer = await at.api.setStock(thing_id, { ...count, place_id: grotti_place_id, spot }, by)
+  if (!answer.ok) return answer
+
+  db.transaction((tx) => {
+    tx.insert(pantryItemPlace).values({ item_id, place_id, spot }).onConflictDoNothing().run()
+    applyThingsIn(tx, thingsIn(answer.value), now)
+  })
+
+  return { ok: true }
+}
 
 export const putSpotInGrotti = async (
   writing: PantryWriting,
@@ -239,45 +262,39 @@ export const putSpotInGrotti = async (
   putting: Putting,
 ): Promise<Written> => {
   const { db, now, at, by } = writing
-  const { place_id, spot } = putting
   const found = await linked(writing, item_id)
   if (!found.ok) return found
 
   const { item, thing_id } = found
-  const grotti_place_id = grottiPlaceOf(db, place_id)
-  if (grotti_place_id === undefined) return NOT_FOUND
+  const to_place_id = grottiPlaceOf(db, putting.place_id)
+  if (to_place_id === undefined) return NOT_FOUND
 
   const thing = await at.api.thing(thing_id)
   if (!thing.ok) return thing
   applyThings(db, [thing.value], now)
   if (thing.value.removed) return NOT_FOUND
 
-  const what = whatIsMoved(thing.value, itemNow(db, item.id)?.placings ?? [], putting)
+  const { moving, left, isOut, amounts } = whatIsMoved(
+    thing.value,
+    itemNow(db, item.id)?.placings ?? [],
+    putting,
+  )
 
-  if (what.row?.spot !== spot) {
-    const count = countToPut(what, putting, item.unit)
-    if (count === undefined) return CANNOT_BE_SAID
+  const write = () => writeSpot(writing, { item_id: item.id, thing_id, isOut }, putting)
+  const move = async () =>
+    moving === undefined
+      ? NOTHING_TO_DO
+      : await taken(writing, at.api.moveStock(thing_id, { from_place_id: moving.place_id, to_place_id }, by))
+  const leave = async () =>
+    left === undefined ? NOTHING_TO_DO : await removeSpotInGrotti(writing, item.id, left)
 
-    const answer = await at.api.setStock(thing_id, { ...count, place_id: grotti_place_id, spot }, by)
-    if (!answer.ok) return answer
-    db.transaction((tx) => {
-      tx.insert(pantryItemPlace).values({ item_id: item.id, place_id, spot }).onConflictDoNothing().run()
-      applyThingsIn(tx, thingsIn(answer.value), now)
-    })
+  const isOneAmount = amounts.length < 2 || summedIn(amounts, item.unit) !== undefined
+  for (const step of isOneAmount ? [move, write, leave] : [write, move, leave]) {
+    const done = await step()
+    if (!done.ok) return done
   }
 
-  const { moving, left } = what
-  const moved = isThere(moving)
-    ? await taken(
-        writing,
-        at.api.moveStock(thing_id, { from_place_id: moving.place_id, to_place_id: grotti_place_id }, by),
-      )
-    : NOTHING_TO_DO
-  if (!moved.ok) return moved
-
-  const emptied = left === undefined ? NOTHING_TO_DO : await removeSpotInGrotti(writing, item.id, left)
-
-  return emptied.ok ? { ok: true, item_id: item.id } : emptied
+  return { ok: true, item_id: item.id }
 }
 
 export const putInPlaces = async (

@@ -376,7 +376,20 @@ describe('where a thing is', () => {
     ])
   })
 
-  it('is in both rooms while the count has not been moved, and moves it when asked again', async () => {
+  it('keeps the count of a room that it had already, when it leaves one that it is out in', async () => {
+    const { rice, cellar } = await inCellar()
+    const hallway = roomNamed('Hallway')
+    fake.count(thing(rice.id), { place_id: hallway.grotti_place_id, amount: 3, unit: 'kg' })
+    fake.count(thing(rice.id), { place_id: cellar.grotti_place_id, level: 'out' })
+
+    const url = `/api/pantry/${rice.id}/places/${hallway.id}`
+    const answer = await send('PUT', url, { spot: 'top', from: cellar.id })
+
+    expect(itemIn(answer)).toMatchObject({ stock_amount: 3, places: [{ name: 'Hallway', spot: 'top' }] })
+    expect(written().map(({ method }) => method)).toEqual(['PUT', 'PUT'])
+  })
+
+  it('is where it was while the count has not been moved, and moves when asked again', async () => {
     const { rice, cellar } = await inCellar()
     const hallway = roomNamed('Hallway')
     fake.count(thing(rice.id), { place_id: cellar.grotti_place_id, amount: 5, unit: 'kg' })
@@ -385,7 +398,7 @@ describe('where a thing is', () => {
 
     fake.isSilentOn('POST', /move/u)
     expect((await put()).statusCode).toBe(503)
-    expect(kitchen.placesOf(rice.id)).toHaveLength(2)
+    expect(kitchen.placesOf(rice.id)).toEqual([{ name: 'Cellar', spot: 'R2' }])
     expect(kitchen.itemNow(rice.id).stock_amount).toBe(5)
 
     fake.isSilentOn('POST', /nothing/u)
@@ -428,21 +441,33 @@ describe('where a thing is', () => {
   )
 
   it.each([
-    ['the count could not be moved', 'POST', /move/u, false],
-    ['no answer came about the room', 'PUT', /stock/u, true],
-    ['no answer came about the count', 'POST', /move/u, true],
-  ])('puts what was counted without a room there when asked again after %s', async (_what, ...silent) => {
-    const rice = kitchen.item('Rice', { stock_level: 'some', stock_amount: 5, counted_at: NOW })
-    await move()
-    const cellar = roomNamed('Cellar')
-    const put = () => send('PUT', `/api/pantry/${rice.id}/places/${cellar.id}`, { spot: 'R2' })
+    ['the count could not be moved', null, 'POST', /move/u, false],
+    ['no answer came about the count', 'Cellar', 'POST', /move/u, true],
+    ['the box could not be written', 'Cellar', 'PUT', /stock/u, false],
+    ['no answer came about the box', 'Cellar', 'PUT', /stock/u, true],
+  ] as const)(
+    'puts what had no room in one place, also when %s',
+    async (_what, now_in, method, path, isDone) => {
+      const rice = kitchen.item('Rice', { stock_level: 'some', stock_amount: 5, counted_at: NOW })
+      await move()
+      const cellar = roomNamed('Cellar')
+      const put = () => send('PUT', `/api/pantry/${rice.id}/places/${cellar.id}`, { spot: 'R2' })
 
-    fake.isSilentOn(...silent)
-    expect((await put()).statusCode).toBe(503)
+      fake.isSilentOn(method, path, isDone)
+      expect((await put()).statusCode).toBe(503)
 
-    fake.isSilentOn('POST', /nothing/u)
-    expect(itemIn(await put()).counts).toMatchObject([{ place_id: cellar.id, amount: 5 }])
-  })
+      fake.isSilentOn('POST', /nothing/u)
+      const { items } = pantryListResponseSchema.parse((await send('GET', '/api/pantry')).json())
+      expect(items.find(({ id }) => id === rice.id)).toMatchObject({
+        counts: [{ place_id: now_in === null ? null : cellar.id, amount: 5 }],
+        places: now_in === null ? [] : [{ name: now_in }],
+      })
+      expect(itemIn(await put())).toMatchObject({
+        counts: [{ place_id: cellar.id, amount: 5 }],
+        places: [{ name: 'Cellar', spot: 'R2' }],
+      })
+    },
+  )
 
   it('is still out in the room it gets when it was out in the one it left', async () => {
     const { rice, cellar } = await inCellar()
