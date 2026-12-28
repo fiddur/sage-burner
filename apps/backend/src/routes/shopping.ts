@@ -1,4 +1,4 @@
-import type { ShoppingListResponse } from '@sage-burner/shared'
+import type { ShoppingListResponse, ShoppingPutAwayResponse } from '@sage-burner/shared'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 
 import {
@@ -8,7 +8,7 @@ import {
   shoppingPutAwaySchema,
   shoppingTickSchema,
 } from '@sage-burner/shared'
-import { eq } from 'drizzle-orm'
+import { inArray } from 'drizzle-orm'
 import { randomUUID } from 'node:crypto'
 
 import type { GuardDeps } from '../auth/guards.ts'
@@ -104,18 +104,26 @@ export const registerShoppingRoutes = (app: FastifyInstance, { db, sessions, now
 
     return {
       list_id: list.id,
-      items: new Set(list.items.filter(({ removed }) => !removed).map(({ id }) => id)),
+      items: new Set(
+        list.items.filter(({ removed }) => !removed).flatMap(({ id, also_ids }) => [id, ...also_ids]),
+      ),
       by: { id: viewer.account_id, name: viewer.name ?? 'Somebody' },
       stamp: { id: randomUUID(), made_at: now().toISOString(), seen: Math.min(seen, list.seen) },
     }
   }
 
-  const settled = async (reply: FastifyReply, list_id: string, done: Answer<unknown>) => {
+  const settled = async (
+    reply: FastifyReply,
+    list_id: string,
+    done: Answer<unknown>,
+    said?: ShoppingPutAwayResponse,
+  ) => {
     if (!done.ok && done.why !== 'refused') return sendRefusal(reply, done)
 
     await grotti.read(list_id)
+    if (!done.ok) return sendRefusal(reply, done)
 
-    return done.ok ? reply.code(204).send() : sendRefusal(reply, done)
+    return said === undefined ? reply.code(204).send() : reply.send(said)
   }
 
   const onItem =
@@ -166,14 +174,17 @@ export const registerShoppingRoutes = (app: FastifyInstance, { db, sessions, now
     },
   )
 
-  const roomInGrotti = async (place_id: string): Promise<string | null> => {
-    const [row] = await db
-      .select({ grotti_place_id: pantryPlace.grotti_place_id })
+  const roomsInGrotti = async (place_ids: readonly string[]): Promise<ReadonlyMap<string, string>> => {
+    const rows = await db
+      .select({ id: pantryPlace.id, grotti_place_id: pantryPlace.grotti_place_id })
       .from(pantryPlace)
-      .where(eq(pantryPlace.id, place_id))
-      .limit(1)
+      .where(inArray(pantryPlace.id, [...new Set(place_ids)]))
 
-    return row?.grotti_place_id ?? null
+    return new Map(
+      rows.flatMap(({ id, grotti_place_id }) =>
+        grotti_place_id === null ? [] : [[id, grotti_place_id] as const],
+      ),
+    )
   }
 
   app.post<{ Params: { eventId: string } }>(
@@ -188,24 +199,27 @@ export const registerShoppingRoutes = (app: FastifyInstance, { db, sessions, now
       const on = await shoppingAs(request, reply, body.seen)
       if (on === undefined) return reply
 
-      if (!on.items.has(body.item_id)) return sendError(reply, 404)
+      const here = body.items.filter(({ item_id }) => on.items.has(item_id))
+      const gone = body.items.flatMap(({ item_id }) => (on.items.has(item_id) ? [] : item_id))
+      const said: ShoppingPutAwayResponse = { gone }
+      if (here.length === 0) return reply.send(said)
 
-      const place_id = body.place_id === null ? undefined : await roomInGrotti(body.place_id)
-      if (place_id === null) return sendError(reply, 400)
+      const rooms = await roomsInGrotti(here.flatMap(({ place_id }) => place_id ?? []))
+      if (here.some(({ place_id }) => place_id !== null && !rooms.has(place_id))) return sendError(reply, 412)
 
       const put = await api.putAway(
         on.list_id,
-        {
-          item_id: body.item_id,
-          ...(place_id === undefined ? {} : { place_id }),
-          ...(body.amount === null ? {} : { amount: body.amount, unit: body.unit }),
-        },
+        here.map(({ item_id, place_id, amount, unit }) => ({
+          item_id,
+          ...(place_id === null ? {} : { place_id: rooms.get(place_id) }),
+          ...(amount === null ? {} : { amount, unit }),
+        })),
         on.by,
         on.stamp,
       )
       if (put.ok) grotti.learn(put.value.changes.flatMap(({ thing }) => thing ?? []))
 
-      return await settled(reply, on.list_id, put)
+      return await settled(reply, on.list_id, put, said)
     },
   )
 }

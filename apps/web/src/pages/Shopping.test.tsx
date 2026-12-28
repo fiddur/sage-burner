@@ -631,17 +631,23 @@ describe('a list kept in Grotti', () => {
     ...over,
   })
 
-  const CARTED = [
-    wanted({ id: 'g-3', name: 'Salt', ticked: { by_name: 'Kim', at: '2026-07-31T10:00:00.000Z' } }),
-    wanted({
-      id: 'g-4',
-      name: 'Saffron',
-      pantry_item_id: null,
-      to_buy: [],
-      needed: [{ amount: 1, unit: 'pkt' }],
-      ticked: { by_name: 'Ada', at: '2026-07-31T10:05:00.000Z' },
-    }),
-  ]
+  const CARTED_SALT = wanted({
+    id: 'g-3',
+    name: 'Salt',
+    ticked: { by_name: 'Kim', at: '2026-07-31T10:00:00.000Z' },
+  })
+  const CARTED_SAFFRON = wanted({
+    id: 'g-4',
+    name: 'Saffron',
+    pantry_item_id: null,
+    to_buy: [],
+    needed: [{ amount: 1, unit: 'pkt' }],
+    ticked: { by_name: 'Ada', at: '2026-07-31T10:05:00.000Z' },
+  })
+  const CARTED = [CARTED_SALT, CARTED_SAFFRON]
+  const PUT_AWAY = { by_name: 'Kim', at: '2026-07-31T10:07:00.000Z' }
+  const SALT_THERE = { ...CARTED_SALT, kept: true, put_away: PUT_AWAY }
+  const SAFFRON_THERE = { ...CARTED_SAFFRON, kept: true, put_away: PUT_AWAY }
 
   const listed = (over: Partial<ShoppingList> = {}): ShoppingList => ({
     name: 'Summer shopping',
@@ -729,7 +735,7 @@ describe('a list kept in Grotti', () => {
 
   it('puts one thing away, starting from its first room and what was to buy', async () => {
     onAPhone()
-    const putShoppingAway = vi.fn<ShoppingApi['putShoppingAway']>(() => Promise.resolve(undefined))
+    const putShoppingAway = vi.fn<ShoppingApi['putShoppingAway']>(() => Promise.resolve({ gone: [] }))
     renderPage(withList({}, { putShoppingAway }))
 
     fireEvent.click(await screen.findByRole('button', { name: 'Put away Salt' }))
@@ -742,10 +748,7 @@ describe('a list kept in Grotti', () => {
 
     await waitFor(() =>
       expect(putShoppingAway).toHaveBeenCalledWith('e-1', {
-        item_id: 'g-3',
-        place_id: 'pl-2',
-        amount: 2.5,
-        unit: 'kg',
+        items: [{ item_id: 'g-3', place_id: 'pl-2', amount: 2.5, unit: 'kg' }],
         seen: 41,
       }),
     )
@@ -754,7 +757,7 @@ describe('a list kept in Grotti', () => {
 
   it('puts away what lives nowhere yet in no room, with what was needed, or with no amount', async () => {
     onAPhone()
-    const putShoppingAway = vi.fn<ShoppingApi['putShoppingAway']>(() => Promise.resolve(undefined))
+    const putShoppingAway = vi.fn<ShoppingApi['putShoppingAway']>(() => Promise.resolve({ gone: [] }))
     renderPage(withList({}, { putShoppingAway }))
 
     fireEvent.click(await screen.findByRole('button', { name: 'Put away Saffron' }))
@@ -767,10 +770,7 @@ describe('a list kept in Grotti', () => {
 
     await waitFor(() =>
       expect(putShoppingAway).toHaveBeenCalledWith('e-1', {
-        item_id: 'g-4',
-        place_id: null,
-        amount: null,
-        unit: 'pkt',
+        items: [{ item_id: 'g-4', place_id: null, amount: null, unit: 'pkt' }],
         seen: 41,
       }),
     )
@@ -788,6 +788,355 @@ describe('a list kept in Grotti', () => {
 
     expect(await screen.findByText(said)).toBeTruthy()
     expect(screen.getByRole('form', { name: 'Put away Salt' })).toBeTruthy()
+  })
+
+  it('says who has put away what is still in the cart, and takes it off without counting it again', async () => {
+    onAPhone()
+    const clearShopping = vi.fn<ShoppingApi['clearShopping']>(() => Promise.resolve(undefined))
+    renderPage(withList({ items: [SALT_THERE, CARTED_SAFFRON] }, { clearShopping }))
+
+    expect(await screen.findByText(/^Kim has already put away what was bought of this/u)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Put away Saffron' }))
+    expect(screen.queryByRole('button', { name: 'Take it off the list' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Put away Salt' }))
+    const form = within(screen.getByRole('form', { name: 'Put away Salt' }))
+    expect(form.getByLabelText('Amount')).toHaveProperty('value', '')
+    fireEvent.click(form.getByRole('button', { name: 'Take it off the list' }))
+
+    await waitFor(() => expect(clearShopping).toHaveBeenCalledWith('e-1', { item_ids: ['g-3'], seen: 41 }))
+    expect(screen.queryByRole('form', { name: 'Put away Salt' })).toBeNull()
+  })
+
+  it('asks for the amount again when the thing turns out to have been put away', async () => {
+    onAPhone()
+    const getShoppingList = vi
+      .fn<ShoppingApi['getShoppingList']>()
+      .mockResolvedValueOnce({ list: listed(), buying_for: null })
+      .mockResolvedValue({ list: listed({ items: [SALT_THERE] }), buying_for: null })
+    renderPage(stub({ getShoppingList }))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Put away Salt' }))
+    const amount = () =>
+      within(screen.getByRole('form', { name: 'Put away Salt' })).getByLabelText<HTMLInputElement>('Amount')
+    expect(amount().value).toBe('2')
+
+    fireEvent(globalThis.window, new Event('focus'))
+    await waitFor(() => expect(amount().value).toBe(''))
+  })
+
+  it('says of what is still to buy that it was put away, or taken off, meanwhile', async () => {
+    onAPhone()
+    const put_away = { ...SALT_THERE, ticked: null }
+    renderPage(withList({ items: [put_away, wanted({ id: 'g-9', name: 'Rice', kept: true })] }))
+
+    expect(
+      await screen.findByText(/^Kim has already put away what was bought.*an organiser can settle it/u),
+    ).toBeTruthy()
+    expect(screen.getByText(/^Somebody took this off while it was being changed/u)).toBeTruthy()
+  })
+
+  describe('putting everything in the cart away', () => {
+    const EVERYTHING = { name: 'Put away everything in the cart' }
+    const SALT = { item_id: 'g-3', place_id: 'pl-2', amount: 2, unit: 'kg' }
+    const SAFFRON = { item_id: 'g-4', place_id: null, amount: 1, unit: 'pkt' }
+
+    const opened = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Put everything away…' }))
+
+      return within(screen.getByRole('form', EVERYTHING))
+    }
+
+    const putting = () => vi.fn<ShoppingApi['putShoppingAway']>(() => Promise.resolve({ gone: [] }))
+
+    type Form = Awaited<ReturnType<typeof opened>>
+
+    const row = (form: Form, name: string) => within(form.getByRole('group', { name }))
+    const type = (form: Form, name: string, field: 'Amount' | 'Unit', value: string) =>
+      fireEvent.input(row(form, name).getByLabelText(field), { target: { value } })
+    const submit = (form: Form) => form.getByRole('button', { name: 'Put it all away' })
+
+    it('sends all of it at once as it is filled in from the start, and closes', async () => {
+      onAPhone()
+      const putShoppingAway = putting()
+      renderPage(withList({}, { putShoppingAway }))
+
+      fireEvent.click(submit(await opened()))
+
+      await waitFor(() => expect(screen.queryByRole('form', EVERYTHING)).toBeNull())
+      expect(putShoppingAway.mock.calls).toEqual([['e-1', { items: [SALT, SAFFRON], seen: 41 }]])
+    })
+
+    it('sends the room, the amount and the unit that somebody changed', async () => {
+      onAPhone()
+      const putShoppingAway = putting()
+      renderPage(withList({}, { putShoppingAway }))
+
+      const form = await opened()
+      fireEvent.change(row(form, 'Saffron').getByLabelText('Room'), { target: { value: 'pl-1' } })
+      type(form, 'Saffron', 'Amount', '')
+      type(form, 'Salt', 'Amount', '500')
+      type(form, 'Salt', 'Unit', 'g')
+      fireEvent.click(submit(form))
+
+      const items = [
+        { ...SALT, amount: 500, unit: 'g' },
+        { ...SAFFRON, place_id: 'pl-1', amount: null },
+      ]
+      await waitFor(() => expect(putShoppingAway).toHaveBeenCalledWith('e-1', { items, seen: 41 }))
+    })
+
+    it('leaves what is unticked for later', async () => {
+      onAPhone()
+      const putShoppingAway = putting()
+      renderPage(withList({}, { putShoppingAway }))
+
+      const form = await opened()
+      fireEvent.click(form.getByRole('checkbox', { name: 'Put away Salt' }))
+
+      expect(row(form, 'Salt').getByLabelText('Amount')).toHaveProperty('disabled', true)
+      expect(row(form, 'Saffron').getByLabelText('Amount')).toHaveProperty('disabled', false)
+      fireEvent.click(submit(form))
+      await waitFor(() => expect(putShoppingAway).toHaveBeenCalledWith('e-1', { items: [SAFFRON], seen: 41 }))
+    })
+
+    it('has nothing to send when nothing is ticked', async () => {
+      onAPhone()
+      renderPage(withList())
+
+      const form = await opened()
+      expect(submit(form)).toHaveProperty('disabled', false)
+      fireEvent.click(form.getByRole('checkbox', { name: 'Put away Salt' }))
+      fireEvent.click(form.getByRole('checkbox', { name: 'Put away Saffron' }))
+
+      expect(submit(form)).toHaveProperty('disabled', true)
+    })
+
+    it.each([
+      ['Amount', '-1', '1'],
+      ['Amount', '1000001', '1000000'],
+      ['Unit', '  ', 'kg'],
+    ] as const)(
+      'sends nothing while the %s is “%s”, unless its thing is unticked',
+      async (field, wrong, right) => {
+        onAPhone()
+        const putShoppingAway = putting()
+        renderPage(withList({}, { putShoppingAway }))
+
+        const form = await opened()
+        const typed = row(form, 'Salt').getByLabelText(field)
+        type(form, 'Salt', field, wrong)
+        fireEvent.click(submit(form))
+        expect(typed).toHaveProperty('validity.valid', false)
+        expect(putShoppingAway).not.toHaveBeenCalled()
+
+        type(form, 'Salt', field, right)
+        expect(typed).toHaveProperty('validity.valid', true)
+
+        type(form, 'Salt', field, wrong)
+        fireEvent.click(form.getByRole('checkbox', { name: 'Put away Salt' }))
+        fireEvent.click(submit(form))
+        await waitFor(() =>
+          expect(putShoppingAway).toHaveBeenCalledWith('e-1', { items: [SAFFRON], seen: 41 }),
+        )
+      },
+    )
+
+    it('stays open with what was typed when it did not go through', async () => {
+      onAPhone()
+      renderPage(withList({}, { putShoppingAway: () => Promise.reject(new Error('lost')) }))
+
+      const form = await opened()
+      type(form, 'Salt', 'Amount', '7')
+      fireEvent.click(submit(form))
+
+      const still_open = within(screen.getByRole('form', EVERYTHING))
+      const said = await still_open.findByText('Could not put those away.')
+      expect(document.activeElement).toBe(said)
+      expect(row(still_open, 'Salt').getByLabelText('Amount')).toHaveProperty('value', '7')
+    })
+
+    it('says nothing about an earlier failure when it is opened again', async () => {
+      onAPhone()
+      renderPage(withList({}, { putShoppingAway: () => Promise.reject(new Error('lost')) }))
+
+      const form = await opened()
+      fireEvent.click(submit(form))
+      expect(await screen.findByText('Could not put those away.')).toBeTruthy()
+
+      fireEvent.click(form.getByRole('button', { name: 'Cancel' }))
+      await opened()
+      expect(screen.queryByText('Could not put those away.')).toBeNull()
+
+      fireEvent.click(submit(within(screen.getByRole('form', EVERYTHING))))
+      expect(await screen.findByText('Could not put those away.')).toBeTruthy()
+      fireEvent.click(form.getByRole('button', { name: 'Cancel' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Put away Salt' }))
+      expect(screen.queryByText('Could not put those away.')).toBeNull()
+    })
+
+    it('starts with what has been put away already unticked, and says who did that', async () => {
+      onAPhone()
+      const putShoppingAway = putting()
+      renderPage(withList({ items: [SALT_THERE, CARTED_SAFFRON] }, { putShoppingAway }))
+
+      const form = await opened()
+      expect(form.getByRole('checkbox', { name: 'Put away Salt' })).toHaveProperty('checked', false)
+      expect(row(form, 'Salt').getByLabelText('Amount')).toHaveProperty('value', '')
+      expect(row(form, 'Salt').getByText(/^Kim has already put away what was bought of this/u)).toBeTruthy()
+      expect(row(form, 'Saffron').queryByText(/has already put away/u)).toBeNull()
+
+      fireEvent.click(submit(form))
+      await waitFor(() => expect(putShoppingAway).toHaveBeenCalledWith('e-1', { items: [SAFFRON], seen: 41 }))
+    })
+
+    it('unticks what turns out to have been put away, until somebody ticks it again', async () => {
+      onAPhone()
+      const later = { ...PUT_AWAY, at: '2026-07-31T10:09:00.000Z' }
+      const getShoppingList = vi
+        .fn<ShoppingApi['getShoppingList']>()
+        .mockResolvedValueOnce({ list: listed({ items: CARTED }), buying_for: null })
+        .mockResolvedValueOnce({ list: listed({ items: [SALT_THERE, CARTED_SAFFRON] }), buying_for: null })
+        .mockResolvedValue({
+          list: listed({ items: [{ ...SALT_THERE, put_away: later }, SAFFRON_THERE] }),
+          buying_for: null,
+        })
+      renderPage(stub({ getShoppingList, putShoppingAway: () => Promise.reject(new Error('lost')) }))
+
+      const form = await opened()
+      const salt = () => form.getByRole('checkbox', { name: 'Put away Salt' })
+      fireEvent.click(submit(form))
+      await form.findByText('Could not put those away.')
+      expect(salt()).toHaveProperty('checked', true)
+
+      fireEvent(globalThis.window, new Event('focus'))
+      await waitFor(() => expect(salt()).toHaveProperty('checked', false))
+      expect(form.getByRole('checkbox', { name: 'Put away Saffron' })).toHaveProperty('checked', true)
+
+      fireEvent.click(salt())
+      expect(salt()).toHaveProperty('checked', true)
+
+      fireEvent(globalThis.window, new Event('focus'))
+      await waitFor(() => expect(salt()).toHaveProperty('checked', false))
+      expect(submit(form)).toHaveProperty('disabled', true)
+    })
+
+    it('takes what was bought again as something new', async () => {
+      onAPhone()
+      const again = {
+        ...CARTED_SALT,
+        to_buy: [{ amount: 15, unit: 'kg' }],
+        ticked: { by_name: 'Kim', at: '2026-07-31T10:12:00.000Z' },
+      }
+      const getShoppingList = vi
+        .fn<ShoppingApi['getShoppingList']>()
+        .mockResolvedValueOnce({ list: listed({ items: CARTED }), buying_for: null })
+        .mockResolvedValue({ list: listed({ items: [again, CARTED_SAFFRON] }), buying_for: null })
+      renderPage(stub({ getShoppingList }))
+
+      const form = await opened()
+      type(form, 'Salt', 'Amount', '10')
+      fireEvent(globalThis.window, new Event('focus'))
+
+      await waitFor(() => expect(row(form, 'Salt').getByLabelText('Amount')).toHaveProperty('value', '15'))
+      expect(form.getByRole('checkbox', { name: 'Put away Salt' })).toHaveProperty('checked', false)
+    })
+
+    it('says which things somebody else had taken care of', async () => {
+      onAPhone()
+      renderPage(
+        withList(
+          {},
+          { putShoppingAway: (_, { items }) => Promise.resolve({ gone: items.map((one) => one.item_id) }) },
+        ),
+      )
+
+      fireEvent.click(submit(await opened()))
+
+      const said =
+        'Salt, Saffron had already been put away or taken off, so nothing more of that was counted.'
+      expect(await screen.findByText(said)).toBeTruthy()
+      expect(screen.queryByRole('form', EVERYTHING)).toBeNull()
+
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: 'Put everything away…' })).toHaveProperty(
+          'disabled',
+          false,
+        ),
+      )
+      await opened()
+      expect(screen.queryByText(said)).toBeNull()
+    })
+
+    it('puts a thing nowhere in particular when its room is no longer there', async () => {
+      onAPhone()
+      const putShoppingAway = putting()
+      const getPantryPlaces = vi
+        .fn<ShoppingApi['getPantryPlaces']>()
+        .mockResolvedValueOnce({ places: PLACES })
+        .mockResolvedValue({ places: PLACES.filter(({ id }) => id !== SALT.place_id) })
+      renderPage(withList({}, { putShoppingAway, getPantryPlaces }))
+
+      const form = await opened()
+      const room = () => row(form, 'Salt').getByLabelText('Room')
+      expect(room()).toHaveProperty('value', SALT.place_id)
+
+      fireEvent(globalThis.window, new Event('focus'))
+      await waitFor(() => expect(room()).toHaveProperty('value', ''))
+      fireEvent.click(submit(form))
+
+      const items = [{ ...SALT, place_id: null }, SAFFRON]
+      await waitFor(() => expect(putShoppingAway).toHaveBeenCalledWith('e-1', { items, seen: 41 }))
+    })
+
+    it('follows what is in the cart, and keeps what was there as it is filled in', async () => {
+      onAPhone()
+      const ticked = { by_name: 'Kim', at: '2026-07-31T10:00:00.000Z' }
+      const rice = wanted({ id: 'g-5', name: 'Rice', ticked })
+      const oats = wanted({ id: 'g-6', name: 'Oats', ticked })
+      const asked_again = CARTED.map((item) => ({ ...item, to_buy: [{ amount: 9, unit: 'kg' }] }))
+      const getShoppingList = vi
+        .fn<ShoppingApi['getShoppingList']>()
+        .mockResolvedValueOnce({ list: listed({ items: [...CARTED, rice] }), buying_for: null })
+        .mockResolvedValue({ list: listed({ items: [...asked_again, oats] }), buying_for: null })
+      renderPage(stub({ getShoppingList }))
+
+      const form = await opened()
+      type(form, 'Salt', 'Amount', '7')
+      fireEvent(globalThis.window, new Event('focus'))
+
+      expect(await form.findByRole('checkbox', { name: 'Put away Oats' })).toHaveProperty('checked', false)
+      expect(form.queryByRole('group', { name: 'Rice' })).toBeNull()
+      expect(row(form, 'Salt').getByLabelText('Amount')).toHaveProperty('value', '7')
+      expect(row(form, 'Saffron').getByLabelText('Amount')).toHaveProperty('value', '1')
+    })
+
+    it('takes the place of putting away one thing, and of clearing, while it is open', async () => {
+      onAPhone()
+      renderPage(withList())
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Put away Salt' }))
+      const form = await opened()
+
+      expect(screen.queryByRole('form', { name: 'Put away Salt' })).toBeNull()
+      expect(screen.queryByRole('button', { name: /^Put away S/u })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Put everything away…' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Clear without counting' })).toBeNull()
+
+      fireEvent.click(form.getByRole('button', { name: 'Cancel' }))
+
+      expect(screen.queryByRole('form', EVERYTHING)).toBeNull()
+      expect(screen.getByRole('button', { name: 'Put away Salt' })).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Clear without counting' })).toBeTruthy()
+    })
+
+    it('is not offered for one thing in the cart', async () => {
+      onAPhone()
+      renderPage(withList({ items: CARTED.slice(0, 1) }))
+
+      expect(await screen.findByRole('button', { name: 'Put away Salt' })).toBeTruthy()
+      expect(screen.queryByRole('button', { name: 'Put everything away…' })).toBeNull()
+    })
   })
 
   it('clears what is in the cart, and only that', async () => {

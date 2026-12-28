@@ -15,7 +15,9 @@ const author = z.object({ name: z.string() })
 const done = z.object({ by: author, at: z.string() })
 export type GrottiDone = z.output<typeof done>
 
-export const itemAnswer = z.object({
+const removal = done.extend({ did: z.string() })
+
+const listedItem = z.object({
   id: z.string(),
   list_id: z.string(),
   name: z.string(),
@@ -36,7 +38,20 @@ export const itemAnswer = z.object({
   comments: z.array(z.unknown()).transform((all) => all.length),
   kept: z.unknown().transform((kept) => kept !== null && kept !== undefined),
   removed: z.unknown().transform((removed) => removed !== null && removed !== undefined),
+  removals: z.array(removal),
   also_ids: z.array(z.string()),
+})
+
+export const itemAnswer = listedItem.transform(({ removals, ...item }) => {
+  const isBoughtSince = ({ at }: GrottiDone) =>
+    item.ticks.some((tick) => Date.parse(tick.at) > Date.parse(at))
+  const waiting = removals.filter((one) => one.did !== 'put_away' || !isBoughtSince(one))
+
+  return {
+    ...item,
+    kept: item.kept && waiting.length > 0,
+    put_away: waiting.findLast(({ did }) => did === 'put_away'),
+  }
 })
 export type GrottiItem = z.output<typeof itemAnswer>
 

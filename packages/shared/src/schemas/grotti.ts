@@ -79,6 +79,8 @@ export const shoppingReasonSchema = z.object({
 })
 export type ShoppingReason = z.infer<typeof shoppingReasonSchema>
 
+const doneSchema = z.object({ by_name: z.string(), at: dateTimeSchema })
+
 export const shoppingItemSchema = z.object({
   id: grottiIdSchema,
   name: z.string(),
@@ -89,7 +91,8 @@ export const shoppingItemSchema = z.object({
   bought: z.array(z.object({ amount: z.number().nullable(), unit: z.string(), by_name: z.string() })),
   enough: z.boolean(),
   kept: z.boolean(),
-  ticked: z.object({ by_name: z.string(), at: dateTimeSchema }).nullable(),
+  put_away: doneSchema.optional(),
+  ticked: doneSchema.nullable(),
 })
 export type ShoppingItem = z.infer<typeof shoppingItemSchema>
 
@@ -126,13 +129,20 @@ export const shoppingClearSchema = z
   .strict()
 export type ShoppingClear = z.infer<typeof shoppingClearSchema>
 
-export const shoppingPutAwaySchema = z
+export const thingPutAwaySchema = z
   .object({
     item_id: grottiIdSchema,
     place_id: idSchema.nullable(),
     amount: z.number().nonnegative().max(MOST_IN_GROTTI).nullable(),
     unit: nonEmptyText(MAX_GROTTI_UNIT),
-    seen: seenSchema,
   })
   .strict()
+export type ThingPutAway = z.infer<typeof thingPutAwaySchema>
+
+export const shoppingPutAwaySchema = z
+  .object({ items: z.array(thingPutAwaySchema).min(1).max(1000), seen: seenSchema })
+  .strict()
 export type ShoppingPutAway = z.infer<typeof shoppingPutAwaySchema>
+
+export const shoppingPutAwayResponseSchema = z.object({ gone: z.array(grottiIdSchema) })
+export type ShoppingPutAwayResponse = z.infer<typeof shoppingPutAwayResponseSchema>

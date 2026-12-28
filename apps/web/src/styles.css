@@ -3724,6 +3724,10 @@ a.song-row:hover .song-what {
   min-height: 44px;
 }
 
+.shopping-put-all {
+  min-height: 44px;
+}
+
 .shopping-put-away {
   display: flex;
   flex-wrap: wrap;
@@ -3741,6 +3745,12 @@ a.song-row:hover .song-what {
   flex-basis: 100%;
 }
 
+/* Clear of the bar at the bottom of a phone when it takes the focus. */
+.shopping-put-away .form-error {
+  flex-basis: 100%;
+  scroll-margin-block: 5rem;
+}
+
 .shopping-put-away select,
 .shopping-put-away input,
 .shopping-put-away button {
@@ -3750,6 +3760,44 @@ a.song-row:hover .song-what {
 
 .shopping-put-away-figure input {
   width: 6rem;
+}
+
+fieldset.shopping-put-away {
+  flex: 1 1 100%;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  border: none;
+  border-bottom: 1px solid var(--line);
+}
+
+fieldset.shopping-put-away .field-inline {
+  flex: 1 1 8rem;
+  min-width: 0;
+  min-height: 46px;
+}
+
+fieldset.shopping-put-away .shopping-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+fieldset.shopping-put-away .shopping-tick {
+  height: 22px;
+  margin: 0;
+}
+
+fieldset.shopping-put-away .shopping-put-away-figure {
+  flex: none;
+}
+
+fieldset.shopping-put-away .shopping-put-away-figure input {
+  width: 4.5rem;
+}
+
+fieldset.shopping-put-away .field:not(.shopping-put-away-figure) {
+  flex: 1 1 14rem;
+  min-width: 0;
 }
 
 .shopping-why .form-note {
