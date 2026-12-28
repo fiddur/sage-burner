@@ -266,8 +266,8 @@ bought is Grotti's to remember, so two people shopping together see each other's
 **Nothing gets on the list by sitting in the pantry.** A row is there because
 somebody hearted it, a sitting cooks with it, more was asked for, or somebody added it by hand.
 What there is enough of folds away behind a line saying how many, with what is asked for
-without an amount, by a heart or "to taste", first — hidden rather than absent, because a buyer standing in the shop may well
-want to check.
+without an amount, by a heart or "to taste", first — hidden rather than absent, because a
+buyer standing in the shop may well want to check.
 
 `grottiSections` in `packages/shared/src/shopping.ts` makes that split, a pure
 function with no Zod in it. `grottiListText` is what is still to buy as
@@ -338,8 +338,8 @@ so renaming `Salsa` to `Salsa, chunky` on the way in has always worked; the unit
 be the one field that blocked, and a promotion that added the row and moved nothing was
 the outcome nobody pressed Promote for.
 
-What the unit still cannot do is change silently. A pick carries no unit of its own —
-the pantry row's is the true one — so a line written in `jars` joining a thing counted
+What the unit still cannot do is change silently. A promoted line takes the unit of the
+pantry row, so a line written in `jars` joining a thing counted
 in `jars (300g)` would quietly change what the shopping list adds up. **The admin says
 what each line becomes**, in the `Adjust the amounts` step the form grows in place of
 **Add it** once the unit differs: one row per line, the sitting named, the old amount as

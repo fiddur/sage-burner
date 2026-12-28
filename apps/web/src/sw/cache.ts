@@ -4,7 +4,7 @@ export const SHELL_CACHE = 'sage-burner-shell-v1'
 
 const API_CACHES = 'sage-burner-api-'
 
-export const API_CACHE = `${API_CACHES}v2`
+export const API_CACHE = `${API_CACHES}v3`
 
 const holdsReads = (cacheName: string): boolean => cacheName.startsWith(API_CACHES)
 

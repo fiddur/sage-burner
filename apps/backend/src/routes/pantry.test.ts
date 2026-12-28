@@ -9,6 +9,8 @@ import type { WithGrotti } from './grotti.testing.ts'
 
 import {
   account,
+  grottiSetting,
+  mealIngredient,
   pantryHeart,
   pantryItem,
   pantryItemAllergy,
@@ -268,6 +270,49 @@ describe('what is on the list, which is the admin’s', () => {
     expect((await edit(ada.cookie, rice.id, { note: longest })).statusCode).toBe(200)
   })
 
+  it('turns what the sittings need into a new unit, and keeps the old one where it cannot', async () => {
+    const { ada, rice } = await givenRice()
+    await edit(ada.cookie, rice.id, { unit: 'kg' })
+    const sitting = await on.given.sitting(await on.given.burn())
+    const line = await on.given.line(sitting, { pantry_item_id: rice.id, amount: 1.2 })
+    const lineNow = async () => {
+      const [found] = await on.db.select().from(mealIngredient).where(eq(mealIngredient.id, line))
+
+      return { amount: found?.amount, unit: found?.unit }
+    }
+
+    await count(ada.cookie, rice.id, { level: 'some', amount: 2 })
+
+    expect((await edit(ada.cookie, rice.id, { unit: 'g' })).json().item).toMatchObject({ stock_amount: 2000 })
+    expect(await lineNow()).toEqual({ amount: 1200, unit: null })
+
+    await edit(ada.cookie, rice.id, { unit: 'pkt' })
+    expect(await lineNow()).toEqual({ amount: 1200, unit: 'g' })
+
+    await edit(ada.cookie, rice.id, { kind: 'spice' })
+    expect(await lineNow()).toEqual({ amount: 1200, unit: 'g' })
+
+    await edit(ada.cookie, rice.id, { unit: 'kg' })
+    expect(await lineNow()).toEqual({ amount: 1.2, unit: null })
+  })
+
+  it('does so too when it is added by the name of one that is new from Grotti', async () => {
+    const { ada } = await givenRice()
+    const oats = on.fake.addThing('Oats')
+    oats.other_names.push('Oatmeal')
+    const id = await on.given.thing('Oats', { unit: 'kg', unchecked: true, grotti_thing_id: oats.id })
+    const sitting = await on.given.sitting(await on.given.burn())
+    await on.given.line(sitting, { pantry_item_id: id, amount: 0.5 })
+
+    expect((await add(ada.cookie, { kind: 'breakfast', name: 'Oatmeal', unit: 'g' })).statusCode).toBe(201)
+
+    expect(await oneItem(ada.cookie, id)).toMatchObject({ kind: 'breakfast', unit: 'g', unchecked: false })
+
+    expect(await on.db.select().from(mealIngredient)).toMatchObject([
+      { pantry_item_id: id, amount: 500, unit: null },
+    ])
+  })
+
   it('refuses a patch that asks for nothing', async () => {
     const { ada, rice } = await givenRice()
 
@@ -423,7 +468,7 @@ describe('writing to the pantry without a working connection', () => {
     })
   })
 
-  it.each(writes)('takes %s with a connection', async (_what, status, write) => {
+  const givenMoved = async () => {
     const at = await givenStored()
     await on.given.connection(on.server.issue())
     const [cellar, attic] = [on.fake.addPlace('Cellar'), on.fake.addPlace('Attic')]
@@ -436,10 +481,79 @@ describe('writing to the pantry without a working connection', () => {
     }
     on.fake.count(rice, { place_id: cellar.id, level: 'plenty' })
     await on.db.update(pantryItem).set({ grotti_thing_id: rice.id }).where(eq(pantryItem.id, at.rice))
+
+    return at
+  }
+
+  it.each(writes)('takes %s with a connection', async (_what, status, write) => {
+    const at = await givenMoved()
     const before = await stored()
 
     expect((await write(at)).statusCode).toBe(status)
     expect(await stored()).not.toEqual(before)
+  })
+
+  const failures = [
+    [
+      'has ended',
+      'grotti_stopped',
+      () => on.db.update(grottiSetting).set({ access_token: 'ended', refresh_token: 'ended' }),
+      () => on.db.update(grottiSetting).set({ ...on.server.issue(), trouble: null }),
+    ],
+    [
+      'is cut off',
+      'grotti_unreachable',
+      async () => on.server.goesDown(true),
+      async () => on.server.goesDown(false),
+    ],
+  ] as const
+
+  describe.each(failures)('when the connection %s', (_how, error, fails, recovers) => {
+    const kept_here = ['changing', 'Need more']
+
+    it.each(writes.filter(([what]) => !kept_here.includes(what)))(
+      'refuses %s and changes nothing',
+      async (_what, _status, write) => {
+        const at = await givenMoved()
+        await fails()
+        const before = await stored()
+        const answer = await write(at)
+
+        expect(answer.statusCode).toBe(503)
+        expect(answer.json().error).toBe(error)
+        expect(await stored()).toEqual(before)
+      },
+    )
+
+    it('takes what only this app keeps of a thing, but not its name or note', async () => {
+      const { kim, rice } = await givenMoved()
+      await fails()
+      const own = { kind: 'spice', unit: 'kg', allergy_item_ids: [GLUTEN] }
+
+      expect((await edit(kim.cookie, rice, own)).json().item).toMatchObject({
+        kind: 'spice',
+        unit: 'kg',
+        allergies: [{ id: GLUTEN }],
+      })
+      expect((await edit(kim.cookie, rice, { name: 'Risotto rice' })).statusCode).toBe(503)
+      expect((await edit(kim.cookie, rice, { note: 'Short' })).statusCode).toBe(503)
+      expect(await oneItem(kim.cookie, rice)).toMatchObject({ name: 'Rice', note: '' })
+    })
+
+    it('takes Need more, and puts it on the list when it works again', async () => {
+      const { kim, rice } = await givenMoved()
+      const food = on.fake.addList('Food')
+      await on.given.tied(await on.given.burn(), food.id)
+      await fails()
+
+      expect((await flag(kim.cookie, rice)).statusCode).toBe(204)
+      await on.app.grotti.tick()
+      expect(on.fake.items).toEqual([])
+
+      await recovers()
+      await on.app.grotti.tick()
+      expect(on.fake.items).toMatchObject([{ list_id: food.id, name: 'Rice' }])
+    })
   })
 
   it('says what is wrong with the question before it says that nobody has connected Grotti', async () => {

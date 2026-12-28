@@ -41,9 +41,13 @@ links to them are hidden. The Meals page keeps the hearts and the ingredients of
 since they are kept here either way. One flag decides, `shows_pantry` on
 `GET /api/installation`, from `showsPantry` in `grotti/setting.ts`.
 
-**There is no pantry to fall back on here.** Counting, saying where a thing is, adding, changing
-or taking off a thing, and asking for more of it are refused without a connection that works,
-with 503 `grotti_stopped`, and change nothing. Taking back that more is needed is allowed.
+**There is no pantry to fall back on here.** Until then, counting, saying where a thing is, adding,
+changing or taking off a thing, and asking for more of it are refused with 503 `grotti_stopped`,
+and change nothing. Taking back that more is needed is allowed.
+
+When a connection has ended, or Grotti cannot be reached, only what Grotti keeps is refused. The
+kind, the unit and the allergies of a thing are saved, since they are kept here only, and so is
+**Need more**, which goes on the list when the connection works again.
 
 **Nothing that is stored is deleted.** Hearts, ingredients and allergy tags point at the things
 that are stored here, and connecting links each of those to the thing it is in Grotti.
@@ -171,6 +175,8 @@ taking it out of a room, works here.
 - **Saving the form of a thing** sends only what was changed, so that it does not undo what
   somebody else has done meanwhile. For a thing that is **New from Grotti** the kind, the unit
   and the allergies are always sent, since saving them is what says they are right.
+- **Changing the unit of a thing** turns the amounts that sittings ask for into the new one, so
+  1.2 kg becomes 1200 g. A line whose amount cannot be turned keeps the unit it was written in.
 - **Promoting something written on sittings** that Grotti has already, in another unit, turns
   the amounts into that unit. Where they cannot be, the lines are left as they are.
 

@@ -543,7 +543,8 @@ black.
 - [ ] Meals, as a member who has joined the burn: below the plan are **What do you want for
       breakfast?**, **Snacks** and **Around the house**, each thing with the faces of who
       hearted it and the count, most wanted first. Press a heart: the count goes up and your
-      own face joins it; press it again and both go. Spices and staples are not listed there.
+      own face joins it; press it again and both go. Spices and staples are not listed there, and
+      a heading that would have nothing under it is left out.
 - [ ] From an account that has not joined the burn the heart is still offered, and pressing it
       says to join the burn and links to the details page rather than refusing.
 - [ ] Leave the burn with hearts given: the counts drop by one.

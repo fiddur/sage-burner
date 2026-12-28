@@ -32,8 +32,8 @@ import { createGuards } from '../auth/guards.ts'
 import { viewerFor } from '../auth/viewer.ts'
 import { isEmptyPatch } from '../db/patch.ts'
 import { account, pantryHeart, pantryItem } from '../db/schema.ts'
-import { nameKey } from '../grotti/copy.ts'
-import { countsSaid, totalsOf } from '../grotti/counts.ts'
+import { describeItem, nameKey } from '../grotti/copy.ts'
+import { countsSaid } from '../grotti/counts.ts'
 import {
   addToGrotti,
   countInGrotti,
@@ -400,18 +400,12 @@ export const registerPantryRoutes = (app: FastifyInstance, { db, sessions, now, 
 
   const keepHere = async (
     id: string,
-    { kind, unit }: Pick<PantryUpdate, 'kind' | 'unit'>,
+    fields: Pick<PantryUpdate, 'kind' | 'unit'>,
     tags: readonly string[] | undefined,
   ) => {
     db.transaction((tx) => {
       const item = tx.select().from(pantryItem).where(eq(pantryItem.id, id)).get()
-      if (item === undefined) return
-
-      const totals = item.counts.length === 0 ? {} : totalsOf(item.counts, unit ?? item.unit)
-      tx.update(pantryItem)
-        .set({ kind, unit, unchecked: false, ...totals })
-        .where(eq(pantryItem.id, id))
-        .run()
+      if (item !== undefined) describeItem(tx, item, fields)
     })
     if (tags !== undefined) await setTags(db, id, tags)
   }

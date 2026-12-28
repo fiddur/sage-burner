@@ -11,8 +11,7 @@ import type { GrottiWork } from './sync.ts'
 
 import { pantryItem, pantryItemPlace, pantryPlace } from '../db/schema.ts'
 import { bringStock, bringThings, itemsToBring, thingsIn } from './bringing.ts'
-import { applyThings, applyThingsIn, itemsOf, linkItem, takeOutOfPlace } from './copy.ts'
-import { totalsOf } from './counts.ts'
+import { applyThings, applyThingsIn, describeItem, itemsOf, linkItem, takeOutOfPlace } from './copy.ts'
 import { COUNT_FIRST } from './refusal.ts'
 
 export interface PantryWriting extends GrottiWork {
@@ -335,10 +334,7 @@ export const addToGrotti = async (
     applyThingsIn(tx, [thing], now)
 
     for (const item of itemsOf(tx, thing).filter(({ unchecked }) => unchecked)) {
-      tx.update(pantryItem)
-        .set({ kind, unit, unchecked: false, ...totalsOf(item.counts, unit) })
-        .where(eq(pantryItem.id, item.id))
-        .run()
+      describeItem(tx, item, { kind, unit })
     }
   })
 

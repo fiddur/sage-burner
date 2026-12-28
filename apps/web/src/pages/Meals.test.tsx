@@ -390,6 +390,23 @@ describe('what people want there', () => {
     expect(screen.queryByText('Rice')).toBeNull()
   })
 
+  it('asks only for what there is something of', async () => {
+    renderPage(
+      stub({}, [aMeal()], [aThing({ kind: 'snack', name: 'Dates' }), aThing({ id: 'p-5', kind: 'staple' })]),
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Snacks' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'What do you want for breakfast?' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Around the house' })).toBeNull()
+  })
+
+  it('asks for nothing when the pantry is empty, and says where to ask', async () => {
+    renderPage(stub({}, [aMeal()], []))
+
+    expect(await screen.findByRole('link', { name: 'bring list' })).toBeTruthy()
+    expect(document.querySelectorAll('.wanted-list')).toHaveLength(0)
+  })
+
   it('puts what most people want at the top of its section', async () => {
     renderPage(stub())
 
@@ -455,6 +472,7 @@ describe('while the pantry is hidden', () => {
     expect(await screen.findByText('Oatmeal')).toBeTruthy()
     expect(screen.queryByRole('link', { name: 'Shopping list' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'pantry' })).toBeNull()
-    expect(screen.getByText(/it joins the pantry/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'bring list' })).toBeTruthy()
+    expect(screen.queryByText(/tell an admin/)).toBeNull()
   })
 })

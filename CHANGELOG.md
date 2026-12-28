@@ -24,6 +24,8 @@ under today's heading, and make a new heading when there is none.
   answer.
 - **Things in several rooms are counted room by room**, with who counted each. A thing that changes
   room takes its count with it.
+- **Change what a thing is counted in, and the meals follow.** A sitting that asked for 1.2 kg asks
+  for 1200 g afterwards, and not for 1.2 g.
 - **"Buying for" is saved** for everybody at the burn, instead of only on your own screen.
 - **On a phone, the shopping list says how many cannot eat a thing**, as it did on a wide screen.
 - **Organisers are told when the connection to Grotti stops**, or when the shopping list of a coming

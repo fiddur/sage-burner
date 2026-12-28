@@ -59,6 +59,19 @@ const moveIngredients = (tx: Transaction, from: Item, into: Item) => {
   }
 }
 
+export const describeItem = (
+  tx: Transaction,
+  item: Item,
+  { kind, unit = item.unit }: { kind?: Item['kind'] | undefined; unit?: string | undefined },
+) => {
+  moveIngredients(tx, item, { ...item, unit })
+
+  tx.update(pantryItem)
+    .set({ kind, unit, unchecked: false, ...(item.counts.length === 0 ? {} : totalsOf(item.counts, unit)) })
+    .where(eq(pantryItem.id, item.id))
+    .run()
+}
+
 const moveWhatPointsAt = (tx: Transaction, from: Item, into: Item) => {
   moveIngredients(tx, from, into)
 
