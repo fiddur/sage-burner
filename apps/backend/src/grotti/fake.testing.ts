@@ -101,7 +101,7 @@ export const createFakeGrotti = ({
   let seq = 0
   let made = 0
   let down: Refusal | undefined
-  let silent: { method: string; path: RegExp } | undefined
+  let silent: { method: string; path: RegExp; isDone: boolean } | undefined
   let started_over = 0
 
   const nextId = (what: string) => `${what}-${(made += 1)}`
@@ -566,6 +566,8 @@ export const createFakeGrotti = ({
   const ask: Ask = async (asking) => {
     if (down !== undefined) return down
     if (asking.method === silent?.method && silent.path.test(asking.path)) {
+      if (silent.isDone) answer(asking)
+
       return { ok: false, why: 'unreachable' }
     }
     asked.push(asking)
@@ -601,8 +603,8 @@ export const createFakeGrotti = ({
     breaks: (why: 'stopped' | 'unreachable' | undefined) => {
       down = why === undefined ? undefined : { ok: false, why }
     },
-    isSilentOn: (method: string, path: RegExp) => {
-      silent = { method, path }
+    isSilentOn: (method: string, path: RegExp, isDone = false) => {
+      silent = { method, path, isDone }
     },
     forgetsChanges: () => stamps.clear(),
     startsOver: () => {

@@ -36,6 +36,7 @@ import { NoBurn } from '../components/NoBurn.tsx'
 import { NoPantry } from '../components/NoPantry.tsx'
 import { NAMELESS } from '../components/PersonBadge.tsx'
 import { Refreshing } from '../components/Refreshing.tsx'
+import { Unchecked } from '../components/Unchecked.tsx'
 import { localMoment } from '../datetime.ts'
 import { useShowsPantry } from '../installation.tsx'
 import { useAction, useLoad } from '../load.ts'
@@ -418,6 +419,7 @@ const PhoneRows = ({ rows, roster, bought, busy, onTick }: RowsProps) => (
             </span>
             <span class="form-note">{askedSaid(row)}</span>
             {bought && <span class="form-note">{boughtBy(row)}</span>}
+            {row.unchecked && <Unchecked />}
             <CannotEat allergies={row.allergies} roster={roster} />
           </span>
           <span class="shopping-buy">{buySaid(row)}</span>
@@ -468,6 +470,7 @@ const WideRows = ({ rows, roster, bought, busy, onTick }: RowsProps) => (
           <td class="form-note">{row.where}</td>
           <td class="form-note">
             {askedSaid(row)}
+            {row.unchecked && <Unchecked />}
             <CannotEat allergies={row.allergies} roster={roster} />
           </td>
         </tr>
