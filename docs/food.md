@@ -265,8 +265,8 @@ bought is Grotti's to remember, so two people shopping together see each other's
 
 **Nothing gets on the list by sitting in the pantry.** A row is there because
 somebody hearted it, a sitting cooks with it, more was asked for, or somebody added it by hand.
-What there is enough of folds away behind a line saying how many, with what somebody has a
-heart on first — hidden rather than absent, because a buyer standing in the shop may well
+What there is enough of folds away behind a line saying how many, with what is asked for
+without an amount, by a heart or "to taste", first — hidden rather than absent, because a buyer standing in the shop may well
 want to check.
 
 `grottiSections` in `packages/shared/src/shopping.ts` makes that split, a pure
