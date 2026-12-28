@@ -1,6 +1,6 @@
 import type { SQL } from 'drizzle-orm'
 
-import { summedIn } from '@sage-burner/shared'
+import { MOST_IN_GROTTI, summedIn } from '@sage-burner/shared'
 import { asc, eq } from 'drizzle-orm'
 import { createHash } from 'node:crypto'
 
@@ -62,7 +62,10 @@ const hashed = (...parts: readonly string[]): string =>
 
 const LEFT: ActingFor = { id: 'left', name: 'Somebody who has left' }
 
-const saidBy = (name: string | null): ActingFor => (name === null ? LEFT : { id: `said:${name}`, name })
+const MOST_ID = 200
+
+const saidBy = (name: string | null): ActingFor =>
+  name === null ? LEFT : { id: `said:${name}`.slice(0, MOST_ID).toWellFormed(), name }
 
 const whoCounted = ({ counted_by, counted_by_name, counted_by_said }: Bringing): ActingFor =>
   counted_by === null ? saidBy(counted_by_said) : { id: counted_by, name: counted_by_name ?? 'Somebody' }
@@ -173,6 +176,9 @@ const isCountedElsewhere = (
     })
 }
 
+const saysNothingNew = ({ stock }: GrottiThing, { level, place_id }: Counting): boolean =>
+  level === 'out' && place_id === null && stock.length > 0
+
 const isMissingSpot = (row: GrottiStock | undefined, spot: string): boolean =>
   row === undefined || (spot !== '' && row.spot === '' && row.used_up === null)
 
@@ -188,9 +194,10 @@ export const bringStock = async (
     by: ActingFor | undefined,
     made_at: string,
   ): Promise<Refusal | undefined> => {
-    const { place_id, level, spot } = counting
+    const { place_id, level, spot, amount } = counting
     const id = hashed(household_id, item.id, place_id ?? '', made_at, level, spot ?? '')
-    const answer = await api.setStock(thing.id, counting, by, { id, made_at, seen: 0 })
+    const most = amount === undefined ? {} : { amount: Math.min(amount, MOST_IN_GROTTI) }
+    const answer = await api.setStock(thing.id, { ...counting, ...most }, by, { id, made_at, seen: 0 })
     if (!answer.ok) return answer
     latest = thingsIn(answer.value).at(0) ?? latest
 
@@ -202,6 +209,7 @@ export const bringStock = async (
     const row = rowIn(latest, counting.place_id)
     const counted = item.counts.length === 0 ? afterNotCounted(row, said) : said
     if (!isNewsTo(row, counted)) continue
+    if (row === undefined && saysNothingNew(latest, counting)) continue
     if (row === undefined && isCountedElsewhere(item, thing, counted)) continue
 
     const isOurs = isMissingSpot(row, spot)

@@ -139,6 +139,17 @@ describe('moving the pantry to Grotti', () => {
     expect(stockIn('Oats')).toMatchObject([{ by: 'Robin' }])
   })
 
+  it('sends no more than Grotti takes, of an amount or of a name', async () => {
+    const counted_by_said = 'K'.repeat(200)
+    kitchen.item('Rice', counted('some', { stock_amount: 5_000_000, counted_by_said }))
+
+    expect(await move()).toEqual({ ok: true })
+
+    expect(thingNamed('Rice').stock).toMatchObject([
+      { amounts: [{ amount: 1_000_000 }], counted_by: { name: counted_by_said } },
+    ])
+  })
+
   it('sends each count of its own when an earlier Grotti left several', async () => {
     const [cellar, hallway] = [kitchen.room('Cellar'), kitchen.room('Hallway')]
     const at = { by_name: 'Robin', at: COUNTED }

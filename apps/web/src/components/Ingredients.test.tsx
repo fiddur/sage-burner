@@ -46,6 +46,7 @@ const line = (over: Partial<MealIngredient> = {}): MealIngredient => ({
   amount: 1.2,
   bought: null,
   pantry: {
+    unchecked: false,
     places: [{ place_id: 'pl-2', name: 'Hallway', spot: 'bucket' }],
     stock_level: 'plenty',
     stock_amount: null,
@@ -361,6 +362,7 @@ const cashew = (over: Partial<MealIngredient> = {}) =>
     unit: 'g',
     amount: 200,
     pantry: {
+      unchecked: false,
       places: [{ place_id: 'pl-2', name: 'Hallway', spot: 'bucket' }],
       stock_level: null,
       stock_amount: null,
@@ -512,6 +514,20 @@ describe('while nobody can count the pantry', () => {
     expect(screen.queryByText(/have plenty/)).toBeNull()
   })
 
+  it('says that nobody has looked at what it contains, where it is used and where it is chosen', () => {
+    const { pantry } = line()
+    show({
+      meal: aMeal({ ingredients: [line({ pantry: pantry && { ...pantry, unchecked: true } })] }),
+      pantry: [item({ unchecked: true })],
+    })
+    const said = 'New from Grotti: allergies are not checked'
+    expect(screen.getAllByText(said)).toHaveLength(1)
+
+    fireEvent.input(screen.getByLabelText('Add an ingredient to Dinner'), { target: { value: 'lemon' } })
+
+    expect(screen.getByRole('button', { name: /^Lemon pcs.*not checked/ })).toBeTruthy()
+  })
+
   it('goes on warning about who cannot eat it', () => {
     show(
       {
@@ -519,6 +535,7 @@ describe('while nobody can count the pantry', () => {
           ingredients: [
             line({
               pantry: {
+                unchecked: false,
                 places: [],
                 stock_level: null,
                 stock_amount: null,

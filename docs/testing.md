@@ -466,6 +466,11 @@ refused and says so.
       seconds, less what is at home. Change an amount on a sitting: the list in Grotti follows.
 - [ ] As another member, count a thing with **Inventory management** on: Grotti shows the count with
       that member's name.
+- [ ] As an admin, count a thing in one room and let the pen give it another room instead: the count is
+      in the new room and nowhere else, here and in Grotti. Count one that is in no room, and give it a
+      room: the same.
+- [ ] Add a thing in Grotti and use it on a sitting: Meals, the list of things to choose from there and
+      the shopping list say that its allergies are not checked. Save its form on Pantry, and they stop.
 - [ ] Tick two things in ☰ → Shopping list. Put one away in a room, and the count of that room goes
       up. **Clear without counting** the other. Change a sitting, wait, and reload: neither is back.
 - [ ] Tick three things and press **Put everything away…**, on a phone too: each has its room, amount and

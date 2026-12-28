@@ -80,9 +80,14 @@ export const totalsOf = (counts: readonly HeldCount[], unit: string): Totals => 
   }
 }
 
+const isNowhere = ({ place_id, level }: HeldCount): boolean =>
+  place_id === null && (level === 'out' || level === null)
+
 export const countsSaid = (counts: readonly HeldCount[], unit: string): PantryCount[] =>
-  counts.map(({ amounts, ...count }) => ({
-    ...count,
-    amount: amounts.length === 0 ? null : (summedIn(amounts, unit) ?? null),
-    said: quantitiesSaid(amounts),
-  }))
+  counts
+    .filter((count) => counts.length === 1 || !isNowhere(count))
+    .map(({ amounts, ...count }) => ({
+      ...count,
+      amount: amounts.length === 0 ? null : (summedIn(amounts, unit) ?? null),
+      said: quantitiesSaid(amounts),
+    }))

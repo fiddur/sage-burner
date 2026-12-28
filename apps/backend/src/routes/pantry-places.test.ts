@@ -459,23 +459,7 @@ describe('placing a thing as the admin adds or edits it', () => {
     ])
   })
 
-  it('replaces what was there on the edit, so unplacing is a save', async () => {
-    const server = await build()
-    const ada = await givenAccount('Ada', ['admin'])
-    const rice = await given(server, ada.cookie, 'Rice', { places: [{ place_id: CELLAR, spot: 'R2' }] })
-
-    const written = await server.inject({
-      method: 'PATCH',
-      url: `/api/admin/pantry/${rice.id}`,
-      headers: { cookie: ada.cookie },
-      payload: { places: [{ place_id: HALLWAY, spot: 'bucket' }] },
-    })
-
-    expect(written.statusCode).toBe(200)
-    expect(written.json().item.places).toEqual([{ place_id: HALLWAY, name: 'Hallway', spot: 'bucket' }])
-  })
-
-  it('leaves the rooms alone where the edit says nothing about them', async () => {
+  it('leaves the rooms alone on an edit', async () => {
     const server = await build()
     const ada = await givenAccount('Ada', ['admin'])
     const rice = await given(server, ada.cookie, 'Rice', { places: [{ place_id: CELLAR, spot: 'R2' }] })

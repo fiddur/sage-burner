@@ -31,6 +31,7 @@ import { CannotEat } from './CannotEat.tsx'
 import { ErrorText } from './ErrorText.tsx'
 import { FormError } from './FormError.tsx'
 import { GrottiTroubleNote } from './GrottiTroubleNote.tsx'
+import { Unchecked } from './Unchecked.tsx'
 
 type OnPutAway = (items: ThingPutAway[], done: () => void) => void
 
@@ -196,6 +197,13 @@ const Notes = ({ notes }: { notes: readonly string[] }) => (
   </>
 )
 
+const Eating = ({ thing, roster }: { thing: EventPantryItem | undefined; roster: readonly Eater[] }) => (
+  <>
+    {thing?.unchecked === true && <Unchecked />}
+    <CannotEat allergies={thing?.allergies ?? []} roster={roster} />
+  </>
+)
+
 const joined = (parts: readonly string[]): string => parts.filter((part) => part !== '').join(' · ')
 
 const PhoneRows = ({ items, things, roster, off, onTick }: RowsProps) => (
@@ -214,7 +222,7 @@ const PhoneRows = ({ items, things, roster, off, onTick }: RowsProps) => (
                 item.kept ? KEPT : '',
               ]}
             />
-            <CannotEat allergies={thingFor(item, things)?.allergies ?? []} roster={roster} />
+            <Eating thing={thingFor(item, things)} roster={roster} />
           </span>
           <span class="shopping-buy">{quantitiesSaid(item.to_buy)}</span>
         </label>
@@ -253,7 +261,7 @@ const WideRows = ({ items, things, roster, off, onTick }: RowsProps) => (
           <td class="form-note">{whereOf(item, things)}</td>
           <td class="shopping-why">
             <Notes notes={[reasonsSaid(item), boughtSaid(item), item.kept ? KEPT : '']} />
-            <CannotEat allergies={thingFor(item, things)?.allergies ?? []} roster={roster} />
+            <Eating thing={thingFor(item, things)} roster={roster} />
           </td>
         </tr>
       ))}
