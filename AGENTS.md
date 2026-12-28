@@ -651,9 +651,11 @@ this section is the difference.
   there, no invite is posted, no notification is, and nothing else changes. Signing in
   from Discord or Facebook (#393) goes to that provider, with the client id and secret
   a row per provider in `oauth_setting`; with no row there the button does not appear
-  and nothing is ever asked of the provider. `mail/smtp.ts`, `push/web-push.ts` and
-  `oauth/client.ts` are the only three modules that open a socket, and each is injected
-  at `createApp` so the suite never leaves the machine.
+  and nothing is ever asked of the provider. `mail/smtp.ts`, `push/web-push.ts`,
+  `oauth/client.ts` and `grotti/http.ts` are the only four modules that open a socket.
+  The first three are injected at `createApp`; `grotti/http.ts` is injected into its
+  callers, and nothing in `createApp` uses it yet. Either way the suite never leaves the
+  machine.
 - `docker compose up` must be sufficient — with one current exception: the app
   refuses to start without `SESSION_SECRET`, so a bare clone needs it generated
   first (the README's Deploying section is one `sed` line). Failing loudly beats
