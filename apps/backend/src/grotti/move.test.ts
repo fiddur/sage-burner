@@ -92,6 +92,17 @@ describe('moving the pantry to Grotti', () => {
     expect(reports).toEqual(['0/3', '1/3', '2/3', '3/3'])
   })
 
+  it('tells a spot of a thing nobody has counted as written when the thing was added here', async () => {
+    const rice = kitchen.item('Rice', { created_at: '2026-03-04T10:00:00.000Z' })
+    kitchen.put(rice.id, kitchen.room('Hallway').id, 'bucket')
+
+    await move()
+
+    expect(thingNamed('Rice')?.stock).toMatchObject([
+      { level: 'not_counted', spot: 'bucket', counted_at: '2026-03-04T10:00:00.000Z' },
+    ])
+  })
+
   it('says that a thing is out in every room it is in', async () => {
     const rice = kitchen.item('Rice', counted('out'))
     for (const name of ['Cellar', 'Hallway']) kitchen.put(rice.id, kitchen.room(name).id)

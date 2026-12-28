@@ -180,12 +180,13 @@ export const bringStock = async (
   }
 
   for (const { grotti_place_id, spot } of item.rooms) {
-    if (!isMissingSpot(rowIn(latest, grotti_place_id), spot)) continue
+    const row = rowIn(latest, grotti_place_id)
+    if (!isMissingSpot(row, spot)) continue
 
     const refused = await send(
       { place_id: grotti_place_id, level: 'not_counted', spot },
       undefined,
-      BEFORE_EVERYTHING,
+      row === undefined ? item.created_at : BEFORE_EVERYTHING,
     )
     if (refused !== undefined) return refused
   }
