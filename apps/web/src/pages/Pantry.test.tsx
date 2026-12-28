@@ -1,4 +1,11 @@
-import type { EventPantryItem, MyBurn, PantryItem, PantryPlace, SpecialBuy } from '@sage-burner/shared'
+import type {
+  EventPantryItem,
+  GrottiSource,
+  MyBurn,
+  PantryItem,
+  PantryPlace,
+  SpecialBuy,
+} from '@sage-burner/shared'
 
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { LocationProvider } from 'preact-iso'
@@ -96,11 +103,16 @@ const BURN: MyBurn = {
 const wanted = (item: PantryItem, count: number, mine: boolean): EventPantryItem => ({
   ...item,
   hearts: { count, people: [], mine },
-  bought: null,
 })
 
+const GROTTI: GrottiSource = {
+  address: 'https://grotti.example.org',
+  read_at: '2026-09-17T16:30:00.000Z',
+  trouble: null,
+}
+
 const stub = (over: Partial<PantryApi> = {}, items: PantryItem[] = ITEMS): PantryApi => ({
-  getPantry: () => Promise.resolve({ items, grotti: null }),
+  getPantry: () => Promise.resolve({ items, grotti: GROTTI }),
   getAllergyItems: () => Promise.resolve({ items: ALLERGIES }),
   getPantryPlaces: () => Promise.resolve({ places: PLACES }),
   putPantrySpot: () => Promise.reject(new Error('putPantrySpot is not stubbed here')),
@@ -1169,7 +1181,7 @@ describe('promoting a special buy', () => {
 
 describe('while the pantry is hidden', () => {
   const nothingAsked = () => {
-    const getPantry = vi.fn<PantryApi['getPantry']>(() => Promise.resolve({ items: ITEMS, grotti: null }))
+    const getPantry = vi.fn<PantryApi['getPantry']>(() => Promise.resolve({ items: ITEMS, grotti: GROTTI }))
     const getPantryPlaces = vi.fn<PantryApi['getPantryPlaces']>(() => Promise.resolve({ places: PLACES }))
 
     return { api: stub({ getPantry, getPantryPlaces }), asked: [getPantry, getPantryPlaces] }
@@ -1192,24 +1204,11 @@ describe('while the pantry is hidden', () => {
 })
 
 describe('a pantry kept in Grotti', () => {
-  const READ_AT = '2026-09-17T16:30:00.000Z'
-
   const fromGrotti = (
     items: PantryItem[],
-    trouble: 'stopped' | 'unreachable' | null = null,
+    trouble: GrottiSource['trouble'] = null,
     over: Partial<PantryApi> = {},
-  ) =>
-    stub(
-      {
-        getPantry: () =>
-          Promise.resolve({
-            items,
-            grotti: { address: 'https://grotti.example.org', read_at: READ_AT, trouble },
-          }),
-        ...over,
-      },
-      items,
-    )
+  ) => stub({ getPantry: () => Promise.resolve({ items, grotti: { ...GROTTI, trouble } }), ...over }, items)
 
   const count = (over: Partial<PantryItem['counts'][number]> = {}): PantryItem['counts'][number] => ({
     place_id: 'pl-2',
@@ -1312,6 +1311,23 @@ describe('a pantry kept in Grotti', () => {
 
     expect(screen.queryByRole('group', { name: /Hallway/ })).toBeNull()
     const group = screen.getByRole('group', { name: 'How much Oatmeal is left in the Cellar' })
+    fireEvent.click(within(group).getByRole('button', { name: 'Plenty' }))
+
+    await waitFor(() =>
+      expect(setPantryStock).toHaveBeenCalledWith('p-1', {
+        amount: null,
+        level: 'plenty',
+        place_id: 'pl-3',
+      }),
+    )
+  })
+
+  it('counts what nobody has counted in the room that is walked', async () => {
+    const setPantryStock = counted()
+    renderPageAt('/pantry?place=pl-3', fromGrotti([thing()], null, { setPantryStock }))
+    await counting()
+
+    const group = screen.getByRole('group', { name: 'How much Oatmeal is left' })
     fireEvent.click(within(group).getByRole('button', { name: 'Plenty' }))
 
     await waitFor(() =>

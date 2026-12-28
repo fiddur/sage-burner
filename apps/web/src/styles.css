@@ -3568,10 +3568,6 @@ a.song-row:hover .song-what {
   border-top: 1px solid var(--line);
 }
 
-.grotti-rooms {
-  padding-inline-start: 1.2rem;
-}
-
 /* As with `.bring-actions`: without the gap two emoji buttons read as one control. */
 .pantry-actions {
   margin: 0.35rem 0 0;
@@ -3825,14 +3821,6 @@ fieldset.shopping-put-away .field:last-child {
 .shopping-table .shopping-figure {
   text-align: end;
   white-space: nowrap;
-}
-
-.shopping-table tr.is-bought {
-  color: var(--muted);
-}
-
-.shopping-table tr.is-bought .shopping-name {
-  text-decoration: line-through;
 }
 
 .ingredients-head {

@@ -342,21 +342,19 @@ describe('two items that are one thing', () => {
     kitchen.tag(into.id, 'Test gluten')
     kitchen.tag(from.id, 'Test gluten')
     kitchen.tag(from.id, 'Test nuts')
-    kitchen.bought(from.id)
 
     apply(thingOf({ also_ids: [from.id] }))
 
     return { into, from, line }
   }
 
-  it('keeps the linked one, with every heart, allergy, purchase and meal of the other', () => {
+  it('keeps the linked one, with every heart, allergy and meal of the other', () => {
     const { into, from, line } = merged('g', 'kg')
 
     expect(line()).toEqual({ item_id: into.id, name: null, unit: null, amount: 0.5 })
     expect(kitchen.hearts(into.id)).toBe(2)
     expect(kitchen.hearts(from.id)).toBe(0)
     expect(kitchen.tags(into.id)).toEqual(['Test gluten', 'Test nuts'])
-    expect(kitchen.purchases(into.id)).toBe(1)
     expect(kitchen.itemNow(from.id)).toMatchObject({ grotti_thing_id: null, withdrawn_at: NOW })
     expect(kitchen.itemNow(into.id).withdrawn_at).toBeNull()
   })

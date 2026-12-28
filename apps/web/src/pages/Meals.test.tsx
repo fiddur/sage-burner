@@ -67,7 +67,6 @@ const aThing = (over: Partial<EventPantryItem> = {}): EventPantryItem => ({
   created_at: '2026-07-01T00:00:00.000Z',
   allergies: [],
   hearts: { count: 0, people: [], mine: false },
-  bought: null,
   ...over,
 })
 
@@ -239,7 +238,6 @@ describe('the meal plan', () => {
               name: 'Rice, basmati',
               unit: 'kg',
               amount: 1.2,
-              bought: null,
               pantry: {
                 places: [{ place_id: 'pl-2', name: 'Hallway', spot: 'bucket' }],
                 stock_level: null,

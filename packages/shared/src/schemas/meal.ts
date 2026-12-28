@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { mealSlotKinds, stockLevels } from '../enums.ts'
 import { MAX_OPTION_LABEL, MAX_UNIT, MAX_WELCOME_LENGTH } from '../limits.ts'
 import { allergyTagSchema } from './allergy.ts'
-import { dateSchema, dateTimeSchema, idSchema, nonEmptyText, timeSchema } from './common.ts'
+import { dateSchema, idSchema, nonEmptyText, timeSchema } from './common.ts'
 import { pantryPlacingSchema } from './pantry.ts'
 
 export const mealSlotFields = z.object({
@@ -37,9 +37,6 @@ export const mealIngredientSchema = z.object({
   name: nonEmptyText(MAX_OPTION_LABEL),
   unit: nonEmptyText(MAX_UNIT),
   amount: z.number().nonnegative().nullable(),
-  bought: z
-    .object({ by: idSchema.nullable(), by_name: z.string().nullable(), at: dateTimeSchema })
-    .nullable(),
   pantry: z
     .object({
       places: z.array(pantryPlacingSchema),

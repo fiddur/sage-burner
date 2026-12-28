@@ -509,10 +509,6 @@ describe('what Grotti answers', () => {
       true,
     ])
     expect(await messageOf('grotti_refused', 409)).toEqual(['Grotti did not allow that.', true])
-    expect(await messageOf('kept_in_grotti', 409)).toEqual([
-      'Rooms are kept in Grotti now. Change them there.',
-      true,
-    ])
   })
 
   it('leaves another failure with the same status as it was', async () => {

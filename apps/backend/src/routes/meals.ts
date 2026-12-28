@@ -599,47 +599,6 @@ export const registerMealRoutes = (
       return reply.code(204).send()
     },
   )
-
-  app.put<{ Params: { id: string } }>(
-    apiRoutes.markIngredientBought.fastify,
-    { preHandler: requireApproved },
-    async (request, reply) => {
-      void noStore(reply)
-
-      const viewer = await viewerFor(request, { db, sessions })
-      if (viewer === undefined) return sendError(reply, 401)
-
-      const found = await openIngredient(request.params.id)
-      if (found === undefined) return sendError(reply, 404)
-
-      if (found.line.bought_at === null) {
-        await db
-          .update(mealIngredient)
-          .set({ bought_by: viewer.account_id, bought_at: now().toISOString() })
-          .where(eq(mealIngredient.id, found.line.id))
-      }
-
-      return reply.code(204).send()
-    },
-  )
-
-  app.delete<{ Params: { id: string } }>(
-    apiRoutes.unmarkIngredientBought.fastify,
-    { preHandler: requireApproved },
-    async (request, reply) => {
-      void noStore(reply)
-
-      const found = await openIngredient(request.params.id)
-      if (found === undefined) return sendError(reply, 404)
-
-      await db
-        .update(mealIngredient)
-        .set({ bought_by: null, bought_at: null })
-        .where(eq(mealIngredient.id, found.line.id))
-
-      return reply.code(204).send()
-    },
-  )
 }
 
 const whoseHands = (

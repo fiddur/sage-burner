@@ -78,7 +78,6 @@ import { registerMeetingRoutes } from './routes/meetings.ts'
 import { registerNotificationRoutes } from './routes/notifications.ts'
 import { registerOauthAdminRoutes } from './routes/oauth-admin.ts'
 import { registerOauthRoutes } from './routes/oauth.ts'
-import { registerPantryPlaceRoutes } from './routes/pantry-places.ts'
 import { registerPantryRoutes } from './routes/pantry.ts'
 import { registerPasskeyRoutes } from './routes/passkeys.ts'
 import { registerPasswordResetRoutes } from './routes/password-reset.ts'
@@ -436,7 +435,6 @@ export const createApp = async ({
   registerFeedRoutes(app, { db, sessions })
   registerSessionRoutes(app, { db, sessions, now, notify: tellAccount })
   registerPantryRoutes(app, { db, sessions, now, grotti: grotti.link })
-  registerPantryPlaceRoutes(app, { db, sessions, grotti: grotti.link })
   registerSpecialBuyRoutes(app, { db, sessions, now })
   registerGrottiRoutes(app, { db, sessions, now, config, http, grotti })
   registerShoppingRoutes(app, { db, sessions, now, grotti })

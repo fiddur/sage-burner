@@ -391,7 +391,7 @@ const AddIngredient = ({
             onClick={() => take(matches.length)}
           >
             <span>Use “{looking.trim()}” as written</span>
-            <span class="form-note">A special buy, listed apart from the pantry</span>
+            <span class="form-note">A special buy, not in the pantry</span>
           </button>
         </div>
       )}

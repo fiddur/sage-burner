@@ -4,10 +4,9 @@ import type {
   PantryItem,
   PantryItemResponse,
   PantryListResponse,
+  PantryPlacesResponse,
   PantryPlacing,
-  PantryStock,
   PantryUpdate,
-  Viewer,
 } from '@sage-burner/shared'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 
@@ -32,7 +31,7 @@ import { attendanceFor } from '../attendances.ts'
 import { createGuards } from '../auth/guards.ts'
 import { viewerFor } from '../auth/viewer.ts'
 import { isEmptyPatch } from '../db/patch.ts'
-import { account, pantryHeart, pantryItem, pantryItemPlace, pantryPurchase } from '../db/schema.ts'
+import { account, pantryHeart, pantryItem } from '../db/schema.ts'
 import { nameKey } from '../grotti/copy.ts'
 import { countsSaid, totalsOf } from '../grotti/counts.ts'
 import {
@@ -46,17 +45,19 @@ import {
   updateInGrotti,
 } from '../grotti/pantry-writes.ts'
 import { sendRefusal } from '../grotti/refusal.ts'
-import { grottiSettingFor, grottiSource, noGrotti } from '../grotti/setting.ts'
+import { grottiSettingFor, grottiSource } from '../grotti/setting.ts'
 import { bodyOf, noStore, sendError } from '../http.ts'
 import { addTags, knownTags, setTags, tagsFor } from '../pantry-allergies.ts'
-import { heartsFor, purchasesFor, withHeartsAndTicks } from '../pantry-hearts.ts'
-import { knownPlacements, placesFor, setPlaces } from '../pantry-places.ts'
+import { heartsFor, withHearts } from '../pantry-hearts.ts'
+import { knownPlacements, pantryPlacesFor, placesFor } from '../pantry-places.ts'
 import { openEventNow } from './events.ts'
 
 export interface PantryDeps extends GuardDeps {
   now: () => Date
-  grotti?: GrottiLink
+  grotti: GrottiLink
 }
+
+const NOT_CONNECTED: Refusal = { ok: false, why: 'stopped' }
 
 const asker = alias(account, 'asker')
 
@@ -110,7 +111,7 @@ const withTags = (
 const listed = async (db: Database, rows: Promise<Bare[]>): Promise<PantryItem[]> =>
   withTags(...(await Promise.all([rows, tagsFor(db), placesFor(db)])))
 
-export const pantryFor = (db: Database): Promise<PantryItem[]> => listed(db, listing(db).orderBy(byName))
+const pantryFor = (db: Database): Promise<PantryItem[]> => listed(db, listing(db).orderBy(byName))
 
 const livePantry = (db: Database): Promise<PantryItem[]> =>
   listed(db, listing(db).where(isNull(pantryItem.withdrawn_at)).orderBy(byName))
@@ -122,6 +123,12 @@ const oneItem = async (db: Database, id: string): Promise<PantryItem | undefined
   const [item] = withTags([row], await tagsFor(db, [row.id]), await placesFor(db, [row.id]))
 
   return item
+}
+
+const liveItem = async (db: Database, id: string): Promise<PantryItem | undefined> => {
+  const item = await oneItem(db, id)
+
+  return item?.withdrawn_at === null ? item : undefined
 }
 
 const nameTaken = async (db: Database, name: string, except?: string): Promise<boolean> => {
@@ -154,55 +161,7 @@ const knownParts = async (
   }
 }
 
-const countHere = (
-  db: Database,
-  id: string,
-  { level, amount, place_id }: PantryStock,
-  { account_id, name }: Viewer,
-  at: string,
-): boolean =>
-  db.transaction((tx) => {
-    const live = and(eq(pantryItem.id, id), isNull(pantryItem.withdrawn_at))
-    const item = tx.select().from(pantryItem).where(live).get()
-    if (item === undefined) return false
-
-    const isInOneRoom = place_id !== undefined && item.counts.length > 0
-    const counts = isInOneRoom
-      ? [
-          ...item.counts.filter((count) => count.place_id !== place_id),
-          {
-            place_id,
-            level,
-            amounts: amount === null ? [] : [{ amount, unit: item.unit }],
-            by_name: level === null ? null : name,
-            at: level === null ? null : at,
-          },
-        ]
-      : []
-
-    tx.update(pantryItem)
-      .set(
-        isInOneRoom
-          ? { counts, ...totalsOf(counts, item.unit) }
-          : {
-              counts,
-              stock_level: level,
-              stock_amount: amount,
-              counted_by: level === null ? null : account_id,
-              counted_by_said: null,
-              counted_at: level === null ? null : at,
-            },
-      )
-      .where(live)
-      .run()
-
-    return true
-  })
-
-export const registerPantryRoutes = (
-  app: FastifyInstance,
-  { db, sessions, now, grotti = noGrotti }: PantryDeps,
-) => {
+export const registerPantryRoutes = (app: FastifyInstance, { db, sessions, now, grotti }: PantryDeps) => {
   const { requireApproved } = createGuards({ db, sessions })
 
   const guarded = { preHandler: requireApproved }
@@ -213,10 +172,23 @@ export const registerPantryRoutes = (
     return item === undefined ? sendError(reply, 404) : ({ item } satisfies PantryItemResponse)
   }
 
-  const writingFor = async ({ account_id, name }: Viewer): Promise<PantryWriting | undefined> => {
-    const at = await grotti.working()
+  const writingFor = async (
+    request: FastifyRequest,
+    reply: FastifyReply,
+  ): Promise<PantryWriting | undefined> => {
+    const viewer = await viewerFor(request, { db, sessions })
+    if (viewer === undefined) {
+      void sendError(reply, 401)
+      return undefined
+    }
 
-    return at && { db, now, at, by: { id: account_id, name: name ?? 'Somebody' } }
+    const at = await grotti.working()
+    if (at === undefined) {
+      void sendRefusal(reply, NOT_CONNECTED)
+      return undefined
+    }
+
+    return { db, now, at, by: { id: viewer.account_id, name: viewer.name ?? 'Somebody' } }
   }
 
   const answerWritten = async (reply: FastifyReply, written: Refusal | { ok: true; item_id: string }) =>
@@ -246,15 +218,18 @@ export const registerPantryRoutes = (
       const { eventId } = request.params
       const mine = await attendanceFor(db, eventId, viewer.account_id)
 
-      const [items, hearts, bought] = await Promise.all([
-        livePantry(db),
-        heartsFor(db, eventId, mine),
-        purchasesFor(db, eventId),
-      ])
+      const [items, hearts] = await Promise.all([livePantry(db), heartsFor(db, eventId, mine)])
 
-      return { items: withHeartsAndTicks(items, hearts, bought) } satisfies EventPantryResponse
+      return { items: withHearts(items, hearts) } satisfies EventPantryResponse
     },
   )
+
+  app.get(apiRoutes.getPantryPlaces.fastify, guarded, async (_request, reply) => {
+    void reply.header('cache-control', 'no-cache')
+    await grotti.refresh()
+
+    return { places: await pantryPlacesFor(db) } satisfies PantryPlacesResponse
+  })
 
   const onOpenBurn = async (
     request: FastifyRequest<{ Params: { eventId: string; itemId: string } }>,
@@ -269,9 +244,9 @@ export const registerPantryRoutes = (
     }
 
     const open = await openEventNow(db, now, request.params.eventId)
-    const item = await oneItem(db, request.params.itemId)
+    const item = await liveItem(db, request.params.itemId)
 
-    if (open === undefined || item === undefined || item.withdrawn_at !== null) {
+    if (open === undefined || item === undefined) {
       void sendError(reply, 404)
       return undefined
     }
@@ -314,68 +289,23 @@ export const registerPantryRoutes = (
     },
   )
 
-  app.put<{ Params: { eventId: string; itemId: string } }>(
-    apiRoutes.markPantryBought.fastify,
-    guarded,
-    async (request, reply) => {
-      const on = await onOpenBurn(request, reply)
-      if (on === undefined) return reply
-
-      await db
-        .insert(pantryPurchase)
-        .values({
-          event_id: on.eventId,
-          item_id: on.itemId,
-          bought_by: on.accountId,
-          bought_at: now().toISOString(),
-        })
-        .onConflictDoNothing()
-
-      await db
-        .update(pantryItem)
-        .set({ need_more_by: null, need_more_at: null })
-        .where(eq(pantryItem.id, on.itemId))
-
-      return reply.code(204).send()
-    },
-  )
-
-  app.delete<{ Params: { eventId: string; itemId: string } }>(
-    apiRoutes.unmarkPantryBought.fastify,
-    guarded,
-    async (request, reply) => {
-      const on = await onOpenBurn(request, reply)
-      if (on === undefined) return reply
-
-      await db
-        .delete(pantryPurchase)
-        .where(and(eq(pantryPurchase.event_id, on.eventId), eq(pantryPurchase.item_id, on.itemId)))
-
-      return reply.code(204).send()
-    },
-  )
-
   app.put<{ Params: { id: string } }>(apiRoutes.setPantryStock.fastify, guarded, async (request, reply) => {
     void noStore(reply)
 
     const body = bodyOf(pantryStockSchema, request)
     if (body === undefined) return sendError(reply, 400)
 
-    const viewer = await viewerFor(request, { db, sessions })
-    if (viewer === undefined) return sendError(reply, 401)
+    const item = await liveItem(db, request.params.id)
+    if (item === undefined) return sendError(reply, 404)
 
-    const writing = await writingFor(viewer)
-    if (writing !== undefined) {
-      const written = await countInGrotti(writing, request.params.id, body)
+    const writing = await writingFor(request, reply)
+    if (writing === undefined) return reply
 
-      return !written.ok && written.why === 'unknown_place'
-        ? sendError(reply, 400)
-        : await answerWritten(reply, written)
-    }
+    const written = await countInGrotti(writing, item.id, body)
 
-    if (!countHere(db, request.params.id, body, viewer, now().toISOString())) return sendError(reply, 404)
-
-    return await answer(reply, request.params.id)
+    return !written.ok && written.why === 'unknown_place'
+      ? sendError(reply, 400)
+      : await answerWritten(reply, written)
   })
 
   app.put<{ Params: { id: string } }>(
@@ -384,26 +314,18 @@ export const registerPantryRoutes = (
     async (request, reply) => {
       void noStore(reply)
 
-      const viewer = await viewerFor(request, { db, sessions })
-      if (viewer === undefined) return sendError(reply, 401)
+      const item = await liveItem(db, request.params.id)
+      if (item === undefined) return sendError(reply, 404)
 
-      const written = await db
+      const writing = await writingFor(request, reply)
+      if (writing === undefined) return reply
+
+      await db
         .update(pantryItem)
-        .set({ need_more_by: viewer.account_id, need_more_at: now().toISOString() })
+        .set({ need_more_by: writing.by.id, need_more_at: now().toISOString() })
         .where(
-          and(
-            eq(pantryItem.id, request.params.id),
-            isNull(pantryItem.withdrawn_at),
-            isNull(pantryItem.need_more_at),
-          ),
+          and(eq(pantryItem.id, item.id), isNull(pantryItem.withdrawn_at), isNull(pantryItem.need_more_at)),
         )
-        .returning({ id: pantryItem.id })
-
-      if (written.length === 0) {
-        const existing = await oneItem(db, request.params.id)
-
-        if (existing === undefined || existing.withdrawn_at !== null) return sendError(reply, 404)
-      }
 
       return reply.code(204).send()
     },
@@ -434,32 +356,15 @@ export const registerPantryRoutes = (
       if (body === undefined) return sendError(reply, 400)
 
       const { id, placeId } = request.params
-      const item = await oneItem(db, id)
-      if (item === undefined || item.withdrawn_at !== null) return sendError(reply, 404)
+      if ((await liveItem(db, id)) === undefined) return sendError(reply, 404)
 
-      const known = await knownPlacements(db, [{ place_id: placeId, spot: body.spot }])
-      if (known === undefined) return sendError(reply, 404)
+      const placement = { place_id: placeId, spot: body.spot }
+      if ((await knownPlacements(db, [placement])) === undefined) return sendError(reply, 404)
 
-      const viewer = await viewerFor(request, { db, sessions })
-      if (viewer === undefined) return sendError(reply, 401)
+      const writing = await writingFor(request, reply)
+      if (writing === undefined) return reply
 
-      const writing = await writingFor(viewer)
-      if (writing !== undefined) {
-        return await answerWritten(
-          reply,
-          await putSpotInGrotti(writing, id, { place_id: placeId, spot: body.spot }),
-        )
-      }
-
-      await db
-        .insert(pantryItemPlace)
-        .values({ item_id: id, place_id: placeId, spot: body.spot })
-        .onConflictDoUpdate({
-          target: [pantryItemPlace.item_id, pantryItemPlace.place_id],
-          set: { spot: body.spot },
-        })
-
-      return await answer(reply, id)
+      return await answerWritten(reply, await putSpotInGrotti(writing, id, placement))
     },
   )
 
@@ -469,23 +374,12 @@ export const registerPantryRoutes = (
     async (request, reply) => {
       void noStore(reply)
 
-      const viewer = await viewerFor(request, { db, sessions })
-      if (viewer === undefined) return sendError(reply, 401)
+      const writing = await writingFor(request, reply)
+      if (writing === undefined) return reply
 
-      const { id, placeId } = request.params
-      const writing = await writingFor(viewer)
+      const done = await removeSpotInGrotti(writing, request.params.id, request.params.placeId)
 
-      if (writing !== undefined) {
-        const done = await removeSpotInGrotti(writing, id, placeId)
-
-        return done.ok ? reply.code(204).send() : sendRefusal(reply, done)
-      }
-
-      await db
-        .delete(pantryItemPlace)
-        .where(and(eq(pantryItemPlace.item_id, id), eq(pantryItemPlace.place_id, placeId)))
-
-      return reply.code(204).send()
+      return done.ok ? reply.code(204).send() : sendRefusal(reply, done)
     },
   )
 
@@ -501,30 +395,16 @@ export const registerPantryRoutes = (
     if (tags === undefined || placements === undefined) return sendError(reply, 400)
     if (await nameTaken(db, fields.name)) return sendError(reply, 409)
 
-    const viewer = await viewerFor(request, { db, sessions })
-    if (viewer === undefined) return sendError(reply, 401)
+    const writing = await writingFor(request, reply)
+    if (writing === undefined) return reply
 
-    const id = randomUUID()
-    const writing = await writingFor(viewer)
+    const added = await addToGrotti(writing, randomUUID(), fields)
+    if (!added.ok) return sendRefusal(reply, added)
 
-    if (writing !== undefined) {
-      const added = await addToGrotti(writing, id, fields)
-      if (!added.ok) return sendRefusal(reply, added)
+    await addTags(db, added.item_id, tags)
+    const placed = await putInPlaces(writing, added.item_id, placements)
 
-      await addTags(db, added.item_id, tags)
-      const placed = await putInPlaces(writing, added.item_id, placements)
-
-      return await answerWritten(placed.ok ? reply.code(201) : reply, placed)
-    }
-
-    await db.insert(pantryItem).values({ ...fields, id, created_at: now().toISOString() })
-    await setTags(db, id, tags)
-    await setPlaces(db, id, placements)
-
-    const item = await oneItem(db, id)
-    if (item === undefined) return sendError(reply, 404)
-
-    return reply.code(201).send({ item } satisfies PantryItemResponse)
+    return await answerWritten(placed.ok ? reply.code(201) : reply, placed)
   })
 
   const keepHere = async (
@@ -561,18 +441,8 @@ export const registerPantryRoutes = (
 
     if (await isTakenByAnother(db, existing, fields.name)) return sendError(reply, 409)
 
-    const viewer = await viewerFor(request, { db, sessions })
-    if (viewer === undefined) return sendError(reply, 401)
-
-    const writing = await writingFor(viewer)
-
-    if (writing === undefined) {
-      if (!isEmptyPatch(fields)) await db.update(pantryItem).set(fields).where(eq(pantryItem.id, existing.id))
-      if (placements !== undefined) await setPlaces(db, existing.id, placements)
-      await keepHere(existing.id, fields, tags)
-
-      return await answer(reply, existing.id)
-    }
+    const writing = await writingFor(request, reply)
+    if (writing === undefined) return reply
 
     const written = await updateInGrotti(writing, existing.id, { ...fields, places: placements })
     if (written.ok) await keepHere(written.item_id, fields, tags)
@@ -588,23 +458,12 @@ export const registerPantryRoutes = (
 
     if (existing.withdrawn_at !== null) return reply.code(204).send()
 
-    const viewer = await viewerFor(request, { db, sessions })
-    if (viewer === undefined) return sendError(reply, 401)
+    const writing = await writingFor(request, reply)
+    if (writing === undefined) return reply
 
-    const writing = await writingFor(viewer)
+    const done = await removeInGrotti(writing, existing.id)
 
-    if (writing !== undefined) {
-      const done = await removeInGrotti(writing, existing.id)
-
-      return done.ok ? reply.code(204).send() : sendRefusal(reply, done)
-    }
-
-    await db
-      .update(pantryItem)
-      .set({ withdrawn_at: now().toISOString() })
-      .where(eq(pantryItem.id, existing.id))
-
-    return reply.code(204).send()
+    return done.ok ? reply.code(204).send() : sendRefusal(reply, done)
   })
 
   app.post<{ Params: { id: string } }>(apiRoutes.restorePantryItem.fastify, async (request, reply) => {
@@ -615,14 +474,9 @@ export const registerPantryRoutes = (
 
     if (existing.withdrawn_at === null) return await answer(reply, existing.id)
 
-    const viewer = await viewerFor(request, { db, sessions })
-    if (viewer === undefined) return sendError(reply, 401)
+    const writing = await writingFor(request, reply)
+    if (writing === undefined) return reply
 
-    const writing = await writingFor(viewer)
-    if (writing !== undefined) return await answerWritten(reply, await restoreInGrotti(writing, existing.id))
-
-    await db.update(pantryItem).set({ withdrawn_at: null }).where(eq(pantryItem.id, existing.id))
-
-    return await answer(reply, existing.id)
+    return await answerWritten(reply, await restoreInGrotti(writing, existing.id))
   })
 }

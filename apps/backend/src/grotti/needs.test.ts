@@ -4,13 +4,13 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { DbHandle } from '../db/index.ts'
 
 import { createDb, runMigrations } from '../db/index.ts'
-import { meal, mealIngredient, pantryItem, pantryPurchase } from '../db/schema.ts'
+import { meal, mealIngredient, pantryItem } from '../db/schema.ts'
 import { givens } from './burn.testing.ts'
 import { mealSaid, needsFor } from './needs.ts'
 
 const TODAY = '2026-09-18'
 const LIST = 'list-1'
-const BOUGHT = '2026-09-10T00:00:00.000Z'
+const TAKEN_OFF = '2026-09-10T00:00:00.000Z'
 
 let handle: DbHandle
 
@@ -54,19 +54,6 @@ describe('what the meals of a burn need', () => {
 
     expect(await needs()).toMatchObject([{ name: 'Saffron', amount: 3, unit: 'g', label: 'Fri 18 Dinner' }])
     expect((await needs())[0]).not.toHaveProperty('thing_id')
-  })
-
-  it('does not ask for a thing that was ticked for that burn before Grotti, unless it was added since', async () => {
-    const [burn, other] = [await given().burn(), await given().burn()]
-    for (const one of [burn, other]) await given().tied(one, LIST, 1)
-    const rice = await given().thing('Rice')
-    await handle.db.insert(pantryPurchase).values({ event_id: burn, item_id: rice, bought_at: BOUGHT })
-    const sitting = await given().sitting(burn)
-    await given().line(sitting, { pantry_item_id: rice, amount: 1 })
-    await given().line(sitting, { pantry_item_id: rice, amount: 2, created_at: '2026-09-11T00:00:00.000Z' })
-    await given().line(await given().sitting(other), { pantry_item_id: rice, amount: 4 })
-
-    expect((await amounts()).toSorted()).toEqual([2, 4])
   })
 
   it('never sends more than Grotti takes, of one thing or in all', async () => {
@@ -142,20 +129,10 @@ describe('what the meals of a burn need', () => {
     expect((await needs()).map(({ name }) => name)).toEqual(['Today'])
   })
 
-  it('leaves out what was ticked off before', async () => {
-    const burn = await given().burn()
-    await given().tied(burn, LIST, 1)
-    const sitting = await given().sitting(burn)
-    await given().line(sitting, { name: 'Bought', bought_at: BOUGHT })
-    await given().line(sitting, { name: 'Not yet' })
-
-    expect((await needs()).map(({ name }) => name)).toEqual(['Not yet'])
-  })
-
   it('still needs a thing that was taken off the pantry', async () => {
     const burn = await given().burn()
     await given().tied(burn, LIST, 1)
-    const rice = await given().thing('Rice', { withdrawn_at: BOUGHT })
+    const rice = await given().thing('Rice', { withdrawn_at: TAKEN_OFF })
     await given().line(await given().sitting(burn), { pantry_item_id: rice })
 
     expect(await needs()).toMatchObject([{ name: 'Rice' }])
@@ -204,21 +181,6 @@ describe('what people have a heart for', () => {
     ])
   })
 
-  it('leaves out what was bought for this burn, but not what was bought for another', async () => {
-    const [burn, other] = [await given().burn(), await given().burn({ end_date: '2026-12-01' })]
-    await given().tied(burn, LIST)
-    const [coffee, tea] = [await given().thing('Coffee'), await given().thing('Festival tea')]
-    const stay = await given().stay(burn)
-    await given().heart(stay, coffee)
-    await given().heart(stay, tea)
-    await handle.db.insert(pantryPurchase).values([
-      { event_id: burn, item_id: coffee, bought_at: BOUGHT },
-      { event_id: other, item_id: tea, bought_at: BOUGHT },
-    ])
-
-    expect((await needs()).map(({ name }) => name)).toEqual(['Festival tea'])
-  })
-
   it('leaves out a thing that was taken off the pantry', async () => {
     const burn = await given().burn()
     await given().tied(burn, LIST)
@@ -226,7 +188,7 @@ describe('what people have a heart for', () => {
     await given().heart(await given().stay(burn), coffee)
     expect(await needs()).toHaveLength(1)
 
-    await handle.db.update(pantryItem).set({ withdrawn_at: BOUGHT })
+    await handle.db.update(pantryItem).set({ withdrawn_at: TAKEN_OFF })
     expect(await needs()).toEqual([])
   })
 })

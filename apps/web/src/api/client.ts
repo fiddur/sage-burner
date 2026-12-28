@@ -72,7 +72,6 @@ import type {
   OAuthSettingsResponse,
   PantryItemResponse,
   PantryListResponse,
-  PantryPlace,
   PantryPlacesResponse,
   PasskeysResponse,
   PaymentReminderResponse,
@@ -146,7 +145,6 @@ const grottiMessages: ReadonlyMap<string, string> = new Map([
     'count_first',
     'There are several amounts of this that do not add up. Count it there first, and then say which box.',
   ],
-  ['kept_in_grotti', 'Rooms are kept in Grotti now. Change them there.'],
 ] satisfies [ErrorCode, string][])
 
 export const isAboutGrotti = (failure: unknown): boolean =>
@@ -485,16 +483,6 @@ export const createApiClient = (doFetch: typeof fetch = globalThis.fetch, { onRe
     deleteMealIngredient: (id: string) =>
       request<undefined>(apiRoutes.deleteMealIngredient.path(id), {
         method: apiRoutes.deleteMealIngredient.method,
-      }),
-
-    markIngredientBought: (id: string) =>
-      request<undefined>(apiRoutes.markIngredientBought.path(id), {
-        method: apiRoutes.markIngredientBought.method,
-      }),
-
-    unmarkIngredientBought: (id: string) =>
-      request<undefined>(apiRoutes.unmarkIngredientBought.path(id), {
-        method: apiRoutes.unmarkIngredientBought.method,
       }),
 
     setMealIdea: (id: string, body: BodyOf<'setMealIdea'>) =>
@@ -956,29 +944,6 @@ export const createApiClient = (doFetch: typeof fetch = globalThis.fetch, { onRe
     getPantryPlaces: (signal?: AbortSignal) =>
       request<PantryPlacesResponse>(apiRoutes.getPantryPlaces.path(), { signal }),
 
-    addPantryPlace: (body: BodyOf<'addPantryPlace'>) =>
-      request<{ place: PantryPlace }>(apiRoutes.addPantryPlace.path(), {
-        method: apiRoutes.addPantryPlace.method,
-        body,
-      }),
-
-    updatePantryPlace: (id: string, body: BodyOf<'updatePantryPlace'>) =>
-      request<{ place: PantryPlace }>(apiRoutes.updatePantryPlace.path(id), {
-        method: apiRoutes.updatePantryPlace.method,
-        body,
-      }),
-
-    deletePantryPlace: (id: string) =>
-      request<undefined>(apiRoutes.deletePantryPlace.path(id), {
-        method: apiRoutes.deletePantryPlace.method,
-      }),
-
-    reorderPantryPlaces: (ids: readonly string[]) =>
-      request<PantryPlacesResponse>(apiRoutes.reorderPantryPlaces.path(), {
-        method: apiRoutes.reorderPantryPlaces.method,
-        body: orderBody(ids) satisfies BodyOf<'reorderPantryPlaces'>,
-      }),
-
     putPantrySpot: (id: string, placeId: string, body: BodyOf<'putPantrySpot'>) =>
       request<PantryItemResponse>(apiRoutes.putPantrySpot.path(id, placeId), {
         method: apiRoutes.putPantrySpot.method,
@@ -1001,16 +966,6 @@ export const createApiClient = (doFetch: typeof fetch = globalThis.fetch, { onRe
     unheartPantryItem: (eventId: string, itemId: string) =>
       request<undefined>(apiRoutes.unheartPantryItem.path(eventId, itemId), {
         method: apiRoutes.unheartPantryItem.method,
-      }),
-
-    markPantryBought: (eventId: string, itemId: string) =>
-      request<undefined>(apiRoutes.markPantryBought.path(eventId, itemId), {
-        method: apiRoutes.markPantryBought.method,
-      }),
-
-    unmarkPantryBought: (eventId: string, itemId: string) =>
-      request<undefined>(apiRoutes.unmarkPantryBought.path(eventId, itemId), {
-        method: apiRoutes.unmarkPantryBought.method,
       }),
 
     getSongbook: (signal?: AbortSignal) =>

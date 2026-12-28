@@ -36,15 +36,21 @@ admin back to the address this app believes it has.
 
 ## Without it, the pantry is hidden
 
-Until Grotti is connected and the pantry has moved, the Pantry and Shopping list pages, the
-links to them and Pantry places are hidden. The Meals page keeps the hearts and the
-ingredients of a sitting, since they are kept here either way. **Nothing is deleted.** What the house had counted before is in the database, is still what ingredients
-point at, and is what the move sends. Every route goes on working on it.
+Until Grotti is connected and the pantry has moved, the Pantry and Shopping list pages and the
+links to them are hidden. The Meals page keeps the hearts and the ingredients of a sitting,
+since they are kept here either way. One flag decides, `shows_pantry` on
+`GET /api/installation`, from `showsPantry` in `grotti/setting.ts`.
 
-One flag decides, `shows_pantry` on `GET /api/installation`, from `showsPantry` in
-`grotti/setting.ts`. Answering `true` there brings back the pantry as it was before there
-was a Grotti, with its own shopping list, which is also what a burn with no list chosen
-shows.
+**There is no pantry to fall back on here.** Counting, saying where a thing is, adding, changing
+or taking off a thing, and asking for more of it are refused without a connection that works,
+with 503 `grotti_stopped`, and change nothing. Taking back that more is needed is allowed.
+
+**Nothing that is stored is deleted.** Hearts, ingredients and allergy tags point at the things
+that are stored here, and connecting links each of those to the thing it is in Grotti.
+
+A new installation starts without things and rooms. Two early migrations put those of one house
+in every new database, and the migration `own_pantry_gone` takes them out again where nobody has
+an account, which is a database that is being created. Where somebody has one, everything stays.
 
 ## Moving
 
@@ -128,9 +134,9 @@ away…**. Both send a list to the same route, and all of it goes to Grotti in o
 that is no longer on the list is left out, and the others are put away. When a room is not known
 here or not in Grotti, nothing is sent.
 
-Rooms are added, renamed and ordered in Grotti, since a room may hold things that have
-nothing to do with a burn. Writing where a thing lives, and taking it out of a room, works
-here as before.
+Rooms are added, renamed and put in order in Grotti, since a room may hold things that have
+nothing to do with a burn. ⚙️ → **Grotti** has a link to them. Writing where a thing lives, and
+taking it out of a room, works here.
 
 - **Writing a spot also confirms the count** of the thing in that room, in the name of
   whoever wrote it. Grotti takes a spot only together with a count, so the count is read right
@@ -165,8 +171,6 @@ sent again.
   ends first, it moves to the next one, unless it is in the cart. Taking the flag away here
   takes the item off, but while a sitting needs the same thing Grotti has no way to take away
   only that part, so it says "added by" until the sitting no longer needs it.
-- What was ticked off here before the burn had a list is not asked for. The page names it. An
-  ingredient that is added after that is asked for.
 - **Another list for a burn** starts afresh: Grotti remembers what was bought per list, so what
   was bought on the old one is asked for again.
 - Amounts are sent as they are. The pages here round them up as [food.md](./food.md) says, so

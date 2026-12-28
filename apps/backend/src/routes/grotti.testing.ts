@@ -59,6 +59,7 @@ export const buildWithGrotti = async (server = createFakeGrottiHttp()) => {
   return {
     app,
     db,
+    client: handle.client,
     server,
     fake: server.fake,
     lines,

@@ -1200,8 +1200,6 @@ export const pantryPlace = sqliteTable(
   ],
 )
 
-// No `onDelete`: SQLite refuses to remove a room something is still in, and `pantry-places.ts`
-// turns that into a 409.
 export const pantryItemPlace = sqliteTable(
   'pantry_item_place',
   {
@@ -1230,8 +1228,6 @@ export const mealIngredient = sqliteTable(
     name: text('name'),
     unit: text('unit'),
     amount: real('amount'),
-    bought_by: text('bought_by').references(() => account.id, { onDelete: 'set null' }),
-    bought_at: text('bought_at'),
     created_at: text('created_at').notNull(),
   },
   (table) => [
@@ -1277,21 +1273,6 @@ export const pantryHeart = sqliteTable(
       .references(() => attendance.id, { onDelete: 'cascade' }),
   },
   (table) => [primaryKey({ columns: [table.item_id, table.attendance_id] })],
-)
-
-export const pantryPurchase = sqliteTable(
-  'pantry_purchase',
-  {
-    event_id: text('event_id')
-      .notNull()
-      .references(() => event.id, { onDelete: 'cascade' }),
-    item_id: text('item_id')
-      .notNull()
-      .references(() => pantryItem.id, { onDelete: 'cascade' }),
-    bought_by: text('bought_by').references(() => account.id, { onDelete: 'set null' }),
-    bought_at: text('bought_at').notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.event_id, table.item_id] })],
 )
 
 export const oauthSetting = sqliteTable(

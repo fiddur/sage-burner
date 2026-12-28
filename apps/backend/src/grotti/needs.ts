@@ -1,7 +1,7 @@
 import type { Staying } from '@sage-burner/shared'
 
 import { dayName, headcountOn, MOST_IN_GROTTI, scaled, wantedSaid } from '@sage-burner/shared'
-import { and, asc, count, eq, gt, gte, inArray, isNull, or, sql } from 'drizzle-orm'
+import { and, asc, count, eq, gte, inArray, isNull, sql } from 'drizzle-orm'
 
 import type { Database } from '../db/index.ts'
 import type { Need } from './api.ts'
@@ -14,7 +14,6 @@ import {
   mealIngredient,
   pantryHeart,
   pantryItem,
-  pantryPurchase,
 } from '../db/schema.ts'
 
 const MOST_TEXT = 200
@@ -56,21 +55,7 @@ const linesLeft = (db: Database, burns: readonly string[], today: string) =>
     .from(mealIngredient)
     .innerJoin(meal, eq(meal.id, mealIngredient.meal_id))
     .leftJoin(pantryItem, eq(pantryItem.id, mealIngredient.pantry_item_id))
-    .leftJoin(
-      pantryPurchase,
-      and(
-        eq(pantryPurchase.item_id, mealIngredient.pantry_item_id),
-        eq(pantryPurchase.event_id, meal.event_id),
-      ),
-    )
-    .where(
-      and(
-        inArray(meal.event_id, [...burns]),
-        gte(meal.date, today),
-        isNull(mealIngredient.bought_at),
-        or(isNull(pantryPurchase.item_id), gt(mealIngredient.created_at, pantryPurchase.bought_at)),
-      ),
-    )
+    .where(and(inArray(meal.event_id, [...burns]), gte(meal.date, today)))
     .orderBy(
       asc(meal.date),
       asc(meal.at),
@@ -107,17 +92,7 @@ const wantedAt = (db: Database, burns: readonly string[]) =>
     .from(pantryHeart)
     .innerJoin(attendance, eq(attendance.id, pantryHeart.attendance_id))
     .innerJoin(pantryItem, eq(pantryItem.id, pantryHeart.item_id))
-    .leftJoin(
-      pantryPurchase,
-      and(eq(pantryPurchase.item_id, pantryItem.id), eq(pantryPurchase.event_id, attendance.event_id)),
-    )
-    .where(
-      and(
-        inArray(attendance.event_id, [...burns]),
-        isNull(pantryItem.withdrawn_at),
-        isNull(pantryPurchase.item_id),
-      ),
-    )
+    .where(and(inArray(attendance.event_id, [...burns]), isNull(pantryItem.withdrawn_at)))
     .groupBy(attendance.event_id, pantryItem.id)
     .orderBy(sql`lower(trim(${pantryItem.name}))`, asc(pantryItem.id))
 

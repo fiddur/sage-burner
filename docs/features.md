@@ -199,13 +199,11 @@ a feature updates it in the same PR ([AGENTS.md](../AGENTS.md) says so).
 
 - The pantry and the shopping lists are kept in [Grotti](https://github.com/fiddur/grotti),
   which an admin connects under ⚙️ → Grotti. What is here already is moved there once, and
-  each burn gets a list. Members need no account in it: what they count or tick is there in
-  their name. Until it is connected the Pantry and Shopping list pages are hidden, and
-  nothing in them is lost.
+  an admin chooses a list for each burn. Members need no account in it: what they count or tick
+  is there in their name. Until it is connected the Pantry and Shopping list pages are hidden.
 
 - The pantry: what the house usually has, where it lives and roughly how much —
-  one shared list belonging to no burn, replacing the spreadsheet's food and
-  spice inventories. It starts with a couple of dozen everyday things on it.
+  one shared list belonging to no burn.
 - The list reads as an overview: each thing with where it lives and how much is left
   in words beside it. **Inventory management** at the top turns the counting controls
   on for everybody, which is when the buttons, the notes and the admin's pen appear.
@@ -216,14 +214,12 @@ a feature updates it in the same PR ([AGENTS.md](../AGENTS.md) says so).
   weight, what a jar holds, how it turns into dl. It sits behind a small info icon on
   the row, and appears beside the amount box on a sitting as soon as that thing is
   picked.
-- Every thing lives in rooms — Kitchen, Hallway, Cellar, Party kitchen to start
-  with, kept in Grotti once it is connected — with a box or a shelf named in each. Choosing a
-  room on the Pantry page walks it box by box, in box order, where any member can
+- Every thing lives in rooms, with a box or a shelf named in each. The rooms are added,
+  renamed and put in order in Grotti. Choosing a room on the Pantry page walks it box by
+  box, in box order, where any member can
   write where something has moved to, take it out of that room, or put something
   found on the floor into it. The room stays in the address, so a reload in the
   cellar keeps the cellar.
-- A sheet of things can be imported from the command line, one column per room,
-  which updates what is already there by name and leaves every count alone.
 - Hearts say what you want at a burn: on the Meals page for breakfast, snacks and
   the house, on the Pantry page for everything else. The count is of the people
   coming, so leaving the burn takes your heart with it.
@@ -236,8 +232,9 @@ a feature updates it in the same PR ([AGENTS.md](../AGENTS.md) says so).
   while the shelf still says plenty, and buying it clears the flag.
 - The shopping list of a burn is a list in Grotti, with what people have added there by
   hand as well. What is ticked is in the cart, and from there it is **put away** in a room,
-  one thing at a time or everything at once, which adds it to the count, or cleared.
-- The shopping list is what the hearts and the ingredients add up to: how much to
+  one thing at a time or everything at once, which adds it to the count, or cleared. A burn
+  that no list has been chosen for has a page that says so.
+- What the hearts and the ingredients add up to is on it: how much to
   buy of each thing, scaled to the people there on that sitting's day and less what
   the pantry says is in the house, with a tick per
   thing that everybody shopping can see. **Buying for [n]** replaces the headcount
@@ -246,9 +243,9 @@ a feature updates it in the same PR ([AGENTS.md](../AGENTS.md) says so).
 - Special buys written again and again are listed for an admin at the foot of the
   Pantry page, with how many sittings ask for them. **Promote** fills the add form in
   from one, and saving both puts the thing on the list and points every line written
-  that way — on a burn still to come — at it, keeping their amounts and any shopping
-  tick. Rename it or count it in another unit and the lines still follow: changing the
-  unit asks what each line's amount becomes before it saves.
+  that way — on a burn still to come — at it, keeping their amounts. Rename it or count it
+  in another unit and the lines still follow: changing the unit asks what each line's amount
+  becomes before it saves.
 - A pantry thing can be tagged with what it contains, from the same allergy list
   members tick about themselves. A sitting using one says how many of the people
   there that day cannot eat it and names them, with a count of whoever wrote

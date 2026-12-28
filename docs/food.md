@@ -1,9 +1,7 @@
 # Food
 
 The pantry: what the house usually has, where it lives and roughly how much
-(#805). It replaces the spreadsheet's _Food inventory_ and _Spice inventory_
-tabs, which were two tabs of the same shape — a thing, a place, a rough amount.
-On top of it sit the hearts — what people want at one burn — and the shopping
+(#805). On top of it sit the hearts — what people want at one burn — and the shopping
 list they fill (#806), and on top of that the ingredients of each sitting, which
 are what turns that list into amounts (#807) and what the allergy warning reads
 (#808), and beside the count a flag anybody can raise to put a thing on the list
@@ -11,9 +9,10 @@ are what turns that list into amounts (#807) and what the allergy warning reads
 writing by hand into a row of the pantry (#815). Together they are what
 [#804](https://github.com/fiddur/sage-burner/issues/804) calls food.
 
-**Things, rooms, counts and lists are kept in Grotti** once an admin has connected it, and the
-pages below are hidden until then; [grotti.md](./grotti.md) has all of that and says where
-it changes what is written here. The rest of this page is why the pantry looks the way it does.
+**Things, rooms, counts and lists are kept in Grotti**, which an admin connects, and the
+pages below are hidden until then. [grotti.md](./grotti.md) says how that works. This page
+says why the pantry looks the way it does, and what is kept here: the hearts, the ingredients
+of a sitting, what a thing contains, how many to buy for, and that more is needed.
 
 [← back to the README](../README.md)
 
@@ -24,15 +23,10 @@ everything else here. A sack of oats does not stop existing between gatherings,
 and the place it lives is a fact about the house rather than about a date. Per
 burn it would mean typing the same forty things in every spring, and a count
 taken in March would say nothing in July anyway — the count is a fact about
-today, which is why it is a column on the row rather than a history.
+today, which is why the row says how it stands now rather than keeping a history.
 
-What follows from that is the seed: a fresh install comes with a starter list —
-two dozen breakfast, snack and household things — with ids fixed in the migration
-so a new installation and an old one mean the same row by the same id. The
-spreadsheet's own hundred and fifty rows come in through the import below. The
-rooms are seeded — Kitchen, Hallway, Cellar, Party kitchen, the spreadsheet's own
-columns — and no thing is put in any of them. Which box in which room a sack lives
-in is this house's answer and the software has no business guessing it.
+A new installation starts with an empty pantry and no rooms. What a house keeps, and in
+which room, is its own answer, and it comes from Grotti when that is connected.
 
 ## Three answers, not a number
 
@@ -60,7 +54,7 @@ yesterday" above no answer is a worse record than no record.
 
 ## The list is an overview; counting is a mode
 
-The first real import put a hundred and ninety rows on the page, and four 44px answers, a
+A house has a hundred and ninety rows on the page, and four 44px answers, a
 **Need more** and a pen on every one of them made it a wall nobody could read down (#819).
 The buttons are only wanted while somebody is actually counting, which is a few minutes
 a season; the rest of the time the question is "what does the house have, and where".
@@ -90,7 +84,7 @@ is in. A sentence decides nothing and is the cheapest thing that stops a cook ty
 a kg box.
 
 So `pantry_item.note` is plain text, not markdown, bounded by `MAX_PANTRY_NOTE`, written in
-the add form and the pen and imported from an optional `note` column in the TSV. On a row it
+the add form and the pen. On a row it
 is an info icon after the kind, a `<details>` whose summary is the icon — a bubble that opens
 on a click and needs no JS — and the Inventory toggle does not touch it: a note is part of
 the overview, not of counting. The bubble is measured from the **row**, not from its own
@@ -107,43 +101,19 @@ amount, and the note is for the person who wrote that amount.
 
 ## Places: a room, and a box in it
 
-The spreadsheet had a column per room — Kitchen, Hallway, Cellar, Party kitchen —
-and a box or a shelf in each cell: "Bucket", "Left white box", "C", "R2, R3". One
-free-text line loses the room, and **the room is what inventory is done by**: you
-walk the cellar with a torch and go box by box, and a page that cannot show you one
-room at a time is a page you use standing in the wrong place.
+**The room is what inventory is done by**: you walk the cellar with a torch and go box by
+box, and a page that cannot show you one room at a time is a page you use standing in the
+wrong place.
 
-So the rooms are a **vocabulary** — `pantry_place`, ordered, admin-edited, the shape
-`allergy_item` has — and a thing is in a room through `pantry_item_place`, which
-carries the `spot`. Free text would have been three spellings of "cellar" within a
-season, and nothing to chip the page by; a fixed enum would have been this house's
-four rooms compiled into everybody's installation. The spot beside it stays free
-text for the same reason the unit does: "R2, R3" and "left white box" are a house's
-shorthand, not a coordinate system, and it **may be empty** — the thing is in this
+So the rooms are a **vocabulary**, `pantry_place`, in an order, and a thing is in a room
+through `pantry_item_place`, which carries the `spot`. Free text would have been three
+spellings of "cellar" within a season, and nothing to chip the page by. The spot beside it
+stays free text for the same reason the unit does: "R2, R3" and "left white box" are a
+house's shorthand, not a coordinate system, and it **may be empty** — the thing is in this
 room, at no particular box, which is a real answer and not a missing one.
 
-The `where` line the pantry had before this is **dropped**, which SQLite can only do
-by rebuilding the table, and what any row said is carried into a spot in a fifth
-room, **"Somewhere"**, seeded only where such a row exists. A free-text line cannot
-be sorted into rooms by the software, and losing it would be losing the only record
-of where the thing is; an empty extra room in every installation that never used the
-column would be furniture nobody asked for.
-
-**Stock stays per thing, not per place**, unless Grotti keeps the pantry, which counts each
-room. A count is about the sack, and "some,
-about 2 kg" summed across a bucket and a shelf is what the buyer wants; asking for a
-count per room would be asking the same question four times and getting three
-guesses. The same goes for the need-more flag and the hearts: they are about the
-thing.
-
-**Removing a room that still holds something is refused**, with a 409 and "rename it
-instead: _n_ things are in it". `pantry_item_place.place_id` has no `ON DELETE`, so
-SQLite refuses it and `pantry-places.ts` turns the refusal into the 409 — the
-`account_allergy` rule rather than the `pantry_item_allergy` one. The difference is
-what the row means: a tag on a pantry thing is an admin's note that can be recreated
-from the thing itself, while a spot is where the sack actually is, and dropping a
-room would quietly lose fifty of those. Renaming is the answer, and everything in
-the room follows it.
+The rooms are Grotti's: they are added, renamed and put in order there. Each room has a count
+of its own. The need-more flag and the hearts are about the thing, wherever it is.
 
 **Placing a thing is everybody's**, `PUT` and `DELETE /api/pantry/:id/places/:placeId`
 under `requireApproved`, beside counting rather than beside the catalogue. Somebody
@@ -169,7 +139,7 @@ on the floor, and the thing you want is not "edit the lentils" but "put this her
 The box filters the whole live pantry by name, lists what is **not** in this room yet
 with where it is now, and asks for the box. Its last row offers an admin the add form
 with the name and the room filled in — a thing that is in no catalogue is a thing to
-add, and making somebody leave the cellar to do it is how the spreadsheet lost rows.
+add, and nobody should have to leave the cellar to do it.
 A member sees the sentence about asking an admin instead, since adding stays admin's.
 
 The one deviation from a plain "a blank box means it is not there": the admin's add
@@ -189,116 +159,64 @@ questions, and whichever one it recorded the other would be lost.
 
 So `need_more_at` is its own column — flagged is "not null" — with `need_more_by`
 beside it saying who asked. There is **no CHECK tying the two together**: the
-account may go while the request stays, exactly as `bought_by` / `bought_at` do on
-a purchase, and the importer writes one with no `by` at all. That is why the page
-says "Need more · when" with nobody named rather than the "somebody who has left"
-the count uses — here a missing name is the ordinary case, not a departure.
+account may go while the request stays, and the page then says "Need more · when" with
+nobody named.
 
 **The flag outranks the count on the shopping list.** A flagged thing is listed
-under _From the pantry_ whether or not anybody hearted it, and a flagged _plenty_
-thing stays on the list rather than folding away with the rest: somebody looked at
-the shelf **after** the count was taken, and a page that quietly hid what they
-asked for would teach them to stop asking. It brings no amount with it — a
+whether or not anybody hearted it, and a flagged _plenty_ thing is still something to buy:
+somebody looked at the shelf **after** the count was taken, and a list that quietly hid
+what they asked for would teach them to stop asking. It brings no amount with it — a
 request says "bring some", not how much, the same as a heart — so a sitting is
-still the only thing that can put a figure beside it.
+still the only thing here that can put a figure beside it. How the flag gets onto a list and is
+cleared again is in [grotti.md](./grotti.md#what-a-burn-needs).
 
-**Ticking it bought clears it, in the same request.** Buying it is what was asked
-for, and the next count starts clean. Unticking does not bring it back: the tick
-was a mistake, the request had already been answered, and somebody standing in
-the cellar can raise it again in one press. Like a heart, it tells nobody and
-writes no card — #247 is about a role somebody else can change, and nothing here
-is done to anybody.
+Like a heart, it tells nobody and writes no card — #247 is about a role somebody else can
+change, and nothing here is done to anybody.
 
 The flag is **global, like the count**: it is the house that is low on rice, not
 one burn, so the routes are `PUT` and `DELETE /api/pantry/:id/need-more` under
 `requireApproved` and take no event id. Asking for something already asked for
 keeps the first asker, because the question it answers is "has somebody asked for
-this", not "who last pressed it" — the purchase tick's rule. Asking for a
+this", not "who last pressed it". Asking for a
 withdrawn row is a 404, as counting one is: it is not on the list. Taking the ask
-back answers 204 whatever was there, withdrawn or never flagged, since a clear
-that can fail is one the page would have to reason about.
+back answers 204 whatever was there, withdrawn or never flagged, and also while Grotti is
+not connected, since a clear that can fail is one the page would have to reason about.
 
-## Counting is everybody's; the list is the admin's, for now
+## Counting is everybody's; what is in the pantry is the admin's, for now
 
 Any approved member may count anything: `requireApproved` on
 `GET /api/pantry` and `PUT /api/pantry/:id/stock`, which is the shared-furniture
 default the whole app runs on. Who counted and when are stamped from the session
 and the clock, never from the body — the page cannot claim somebody else did it.
 
-Deciding **what is on the list** is admin's, under `/api/admin/pantry`, and that
+Deciding **what the pantry has** is admin's here, under `/api/admin/pantry`, and that
 is the reversible half of the decision. A pantry row is not content the way a
-song is; it is the vocabulary the hearts below and #804's later phases hang
-ingredients and allergy tags off, and a list forty people can add to drifts into three
+song is; it is the vocabulary the hearts, the ingredients and the allergy tags below
+hang off, and a list forty people can add to drifts into three
 spellings of oatmeal within a season. If it turns out that adding a thing wants
 to be everybody's, it is one prefix move away — the routes come out from under
 `/api/admin/`, not exempted inside it.
 
 ## One name, one row
 
-A unique index on `lower(trim(name))` — so "oatmeal", "Oatmeal" and " Oatmeal "
-are one row, and a second one is refused with 409 rather than created quietly. A
+Adding a thing whose name is there already, whatever the capitals and the spaces around it,
+is refused with 409 rather than done quietly, and so is giving a thing the name of another. A
 duplicate here is not untidiness: two rows for the same sack means two counts
 that disagree, and the hearts on one of them would buy against the other.
 
-The index covers withdrawn rows too, which is deliberate and is why the 409's
-message names both ways out: rename this one, or put back the one that was taken
-off. Letting a withdrawn row's name go free would mean restoring it could clash
-with something added since, and a restore that can fail is a restore people stop
-trusting.
+A name that was taken off is still taken, which is why the message names both ways out:
+rename this one, or put back the one that was taken off. What Grotti itself has two of with one
+name is shown as two, so a unique index on `lower(trim(name))` covers only the rows that are not
+linked to a thing there.
 
 ## Taking a thing off is soft
 
 `withdrawn_at`, the songbook's rule. The list is what everybody counts against,
-so a thing the house no longer keeps has to leave it — but an id the later phases
-point at must not vanish, and somebody who took the wrong row off wants it back
+so a thing the house no longer keeps has to leave it — but an id that an ingredient
+points at must not vanish, and somebody who took the wrong row off wants it back
 rather than typed again. Members see only the living list; an admin sees the rest
 under **Taken off** with a Restore beside each. Counting a withdrawn row is a 404:
 it is not on the list, and the page does not offer it.
-
-## Importing a sheet
-
-`pnpm --filter sage-burner-backend pantry:import <file.tsv>` takes a
-tab-separated file whose first line names `name`, `kind` and `unit`, then **one
-column per room**, and may carry `need more` — the spreadsheet's own column — and
-`note`. It upserts by name, case-insensitively: a thing already on the list has its
-kind, unit and spots updated, a new one is added, and **nothing touches the count**.
-A spreadsheet knows what the house keeps; it knows nothing about what is in the
-cellar today.
-
-The parsing is a pure function with its own tests, and it refuses rather than
-guesses: a kind nobody named, a missing column or a line with no name stops the
-import and names the line number. An empty unit cell becomes `pcs`, which is the
-same default the form has. The import does not restore a withdrawn row either —
-that is a decision about the list, and the file is not where it should be made.
-
-A non-empty cell under `need more` raises the flag, with nobody named; an empty
-one leaves whatever is there alone, and a row already flagged keeps the name and
-the moment it has. Re-importing the sheet must not overwrite "asked by Cleo this
-morning" with "asked by nobody", and a column the sheet left blank is not the
-same statement as somebody pressing the button again.
-
-`note` follows the same rule for the same reason: a cell with something in it is
-written onto the row, an empty one leaves the note that is there. A sheet exported
-before anybody wrote a note carries a column of blanks, and blanking every note in
-the pantry is not what re-importing it means. A cell longer than `MAX_PANTRY_NOTE`
-refuses the whole file, naming the line and the length (#821) — the form has held the
-same bound since the note existed, and a route that writes past what the form allows is
-a bound only half enforced.
-
-**A room column is matched to the vocabulary by name, ignoring case, and a column
-naming no room refuses the whole file and says which column it was.** Guessing would
-be worse than refusing: the cost of a typo is a room nobody can find again, and the
-fix — renaming the column, or adding the room under ⚙️ → Pantry places — takes
-seconds. A cell is the box; an empty cell means the thing is not in that room, and
-the spots for the rooms the header names are **replaced** for the things in the file
-while a room the header leaves out is untouched. So the spreadsheet's two tabs import
-as they are, once the spice tab's _Jar_ and _Refills kitchen_ columns are renamed to
-room names.
-
-Because the columns are matched against rows in the database, the file is read
-**after** the migrations have run and the vocabulary has been read, not before: the
-CLI opens the database first and the parsing takes the rooms as an argument, which is
-what keeps `readPantryTsv` a pure function with its own tests.
 
 ## Hearts: what you want there
 
@@ -337,36 +255,23 @@ Listing a hundred and fifty rows under the meal plan would have buried the plan.
 
 `/shopping?burn=…`, in ☰ after the Pantry. It is what somebody takes into the
 shop, so the whole page is built around one thumb and a trolley: a real
-checkbox per row, the name, how many want it, what the pantry says is in the
+checkbox per row, the name, why it is there, what the pantry says is in the
 house, and where it lives.
 
-**A tick is a row**, `pantry_purchase`, keyed on `(event, item)`. A column on
-`pantry_item` would be wrong twice over — the item belongs to no burn, so the
-next gathering would inherit last spring's ticks — and browser state would be
-wrong once more: the list has to survive a phone dying between the dairy aisle
-and the till, and two people shopping together have to see each other's ticks.
-The row records who ticked it and when, and a second tick on the same thing
-**keeps the first**, because the question it answers is "has somebody bought
-this", not "who last pressed it".
+It is a list in Grotti, which an admin chooses for each burn. A burn without one has a page
+that says so and nothing else. What is ticked, who ticked it, what is in the cart and what is
+bought is Grotti's to remember, so two people shopping together see each other's ticks.
 
 **Nothing gets on the list by sitting in the pantry.** A row is there because
-somebody hearted it, a sitting cooks with it, the pantry says more is needed, or it
-was bought for this burn already — a tick that answered a request must not make the
-row vanish from under the buyer's thumb;
-without that rule the page would open on a hundred and fifty rows with nothing to
-choose between them. What there is **plenty** of and nobody has asked for folds
-away behind a line saying how many — hidden rather than absent, because a buyer
-standing in the shop may well want to check.
+somebody hearted it, a sitting cooks with it, more was asked for, or somebody added it by hand.
+What there is enough of folds away behind a line saying how many, with what somebody has a
+heart on first — hidden rather than absent, because a buyer standing in the shop may well
+want to check.
 
-The split is `shoppingSections` in `packages/shared/src/shopping.ts`, a pure
-function with no Zod in it, the way `roster.ts` draws the line between a place
-and the waiting list. The page renders what it returns and decides nothing
-itself, which is what lets the ordering — most wanted first, ties by name — be a
-test rather than a claim about a component. `shoppingText` is the same list as
+`grottiSections` in `packages/shared/src/shopping.ts` makes that split, a pure
+function with no Zod in it. `grottiListText` is what is still to buy as
 plain lines for **Copy as text**, for the pasting into a chat that the app should
 not try to prevent.
-
-How **much** of each to buy comes from the sittings' ingredients, below.
 
 ## Ingredients
 
@@ -374,8 +279,8 @@ A sitting carries a list of what it takes, and one number — `meal.serves` — 
 how many people those amounts feed (#807). One number for the whole list rather
 than one per line: a recipe is written for a number of eaters, and asking for it
 again beside every lentil is the kind of form people abandon halfway. Whoever
-writes it writes it for whatever number they cooked it for last time; the
-shopping list does the arithmetic.
+writes it writes it for whatever number they cooked it for last time, and the
+arithmetic is [below](#how-much-to-buy).
 
 A line is **either** a pantry pick **or** a special buy, never both and never
 neither — a CHECK on the table says so, not only the schema. A pick carries no
@@ -388,28 +293,24 @@ buy against the wrong row.
 The picker is therefore the nudge: typing filters the pantry and shows what is
 there and where it lives, and the last row — **Use "…" as written** — is always
 offered. That row is the escape hatch for the saffron nobody keeps a sack of, and
-what it writes is listed apart on the shopping list rather than pretending to be
-stock. Renaming a pick is refused: pick another instead.
+what it writes goes on the shopping list by the name it was given. Renaming a pick is
+refused: pick another instead.
 
 An amount is optional, and absent means _to taste_ — salt does not scale and
-nobody wants to be asked how many grams. Such a line asks the shopping list for
-nothing while still appearing on the sitting, which is what a cook standing at the
-stove wants to see.
+nobody wants to be asked how many grams. Such a line goes on the shopping list
+without an amount.
 
 `pantry_item_id` has **no `ON DELETE`**, deliberately. Taking a thing off the
 pantry list is soft, so the row an ingredient points at is never deleted and the
 reference cannot dangle; a withdrawn thing is refused as a _new_ pick, so the list
 stops offering it without rewriting what is already planned. A sitting that still
-asks for one goes on saying so, and the shopping list carries it among the special
-buys rather than dropping it: the house no longer stocks the thing, which is
-exactly what a special buy is, and a meal quietly losing an ingredient because an
-admin tidied the pantry is the worse answer.
+asks for one goes on saying so, and so does the shopping list: a meal quietly losing an
+ingredient because an admin tidied the pantry is the worse answer.
 
 Writing, changing or taking off a line adds **one coalescing `edited` entry** to
 the sitting's existing card — the same entry the food idea makes. The digest then
 says the plan moved without a line per lentil, and nobody is notified: an
-ingredient is not something done to anybody. A **tick** in the shop writes no
-entry at all; buying is not a change to the plan.
+ingredient is not something done to anybody.
 
 ## Promoting a special buy
 
@@ -417,10 +318,11 @@ The escape hatch works, which is what makes this necessary: the third time someb
 writes "Saffron, 1 g sachets" because the pantry has no row for it, it is a thing the
 house keeps — and three sittings still carry it as free text that no count in the
 cellar is ever taken against. **Written on sittings, not in the pantry**, at the foot
-of the Pantry page, is that list: the special buys on burns still to come, gathered by
-`specialKey` — the shopping list's own rule, exported rather than written out a second
-time, so the page and the list cannot disagree about what is one purchase — with the
-count of sittings, one of them named, and **Promote** beside each.
+of the Pantry page, is that list: the special buys on burns still to come, with the
+count of sittings, one of them named, and **Promote** beside each. They are gathered by name
+and unit, lowercased (`specialKey`): `Coriander, fresh` and `coriander, fresh` are one, while
+the same word in two units stays two rows, because `1 kg` and `1 bunch` of the same herb are
+not one purchase.
 
 **Promote fills the add form rather than adding the row.** A pantry thing needs a kind
 and the rooms it lives in, and no ingredient line can say either; the admin is the one
@@ -468,8 +370,8 @@ A line written under **another key** — the same name in another unit — is a 
 special buy, still listed and still promotable under its own key. The key bounds the
 promotion; the pantry thing's own unit no longer does.
 
-What the line already carries is kept — the amount, and a tick somebody made in the
-shop. Only the name and the unit go, because the pantry row now supplies them.
+The amount on the line is kept. Only the name and the unit go, because the pantry row now
+supplies them.
 
 **A burn that has ended is left as written.** Adoption rewrites what a sitting asks
 for, and a sitting that has happened is a record of what was cooked rather than a plan
@@ -488,17 +390,10 @@ Each sitting it touches gets the same coalescing `edited` entry an ingredient ed
 makes, and nobody is notified. What the sitting needs has not changed; what it points
 at has.
 
-## How the list is worked out
+## How much to buy
 
-`shoppingSections` in `packages/shared/src/shopping.ts` is the whole of it — a
-pure function with no Zod in it, the way `roster.ts` draws the line between a
-place and the waiting list. The page renders what it returns and decides nothing,
-which is what lets every rule below be a test rather than a claim about a
-component.
-
-**This is the list of a burn with no list in Grotti.** Where it has one, Grotti adds up what
-the sittings need and takes away what is at home, and the page shows what it says. The
-headcount, "Buying for" and the rounding below hold for both.
+What each sitting needs is worked out here and sent to Grotti, which adds it up and takes away
+what is at home.
 
 **The headcount is per day.** People arrive on the Friday and leave on the Sunday,
 so a Friday dinner and a Saturday dinner are not the same number of mouths.
@@ -515,40 +410,24 @@ would rather come home with too much. It is stored on the burn, in `event_shoppi
 each sitting needs is sent to Grotti, so two people with a number of their own each would be
 asking for two lists.
 
-**Then the arithmetic.** `scaled` takes an amount from what it feeds to who is
-there, the sum over sittings is what the burn `need`s, what the pantry says is in
-the house is taken off it — _some_ counts as its rough amount, _plenty_ as enough,
-_out_ and never counted as nothing — and what is left is rounded **up** by
-`roundUp`: to a tenth for `kg` and `l`, to a whole for everything else. Rounding
-up, because coming home short is a meal that does not happen and coming home long
-is a sack in the cellar; to the whole for pieces and packets, because shops do not
-sell 2.4 packets. Rounding happens once, on the sum: four onions written for ten,
-at three sittings with eleven people there, is fourteen to buy rather than the
-fifteen that rounding each sitting first would ask for. The per-sitting figures
-beside the row are rounded for reading and are not what is added up.
+**`scaled` takes an amount from what it feeds to who is there**, and it is sent as it is. **The
+page rounds up** what Grotti answers, with `roundUp`: to a tenth for `kg` and `l`, to a whole for
+everything else. Up, because coming home short is a meal that does not happen and coming home
+long is a sack in the cellar; to the whole for pieces and packets, because shops do not
+sell 2.4 packets. Rounding the sum rather than each sitting makes four onions written for ten,
+at three sittings with eleven people there, fourteen to buy rather than fifteen.
 
-A thing the house has enough of folds away under the same line as the _plenty_
-ones above, because a buyer in the shop may still want to check. On a list in Grotti,
-what somebody has a heart on comes first there. A hearted
-thing nobody cooks with keeps exactly the row it had: no amount is invented for
-it, since a heart says "I want this here" and nothing about how much.
-
-**Special buys gather by name and unit, lowercased.** Two cooks writing
-`Coriander, fresh` and `coriander, fresh` are one line on the list — they are one
-trip down one aisle — while the same word in two units stays two rows, because
-`1 kg` and `1 bunch` of the same herb are not one purchase. Ticking such a row
-ticks every line in the group, and the row only reads as bought once all of them
-are: half a group bought is a thing still to buy.
+No amount is invented for a hearted thing nobody cooks with, since a heart says "I want
+this here" and nothing about how much.
 
 Amounts are **stored nowhere** but on the sitting. There is no per-burn "we need
 14 kg of oats" row to keep in step with the plan, so moving a sitting, changing
-who is coming or correcting `serves` is enough, and the list cannot go stale
-against what the sittings actually say.
+who is coming or correcting `serves` is enough: the needs are worked out afresh and sent again.
 
 ## Who cannot eat it
 
 This is the part [#25](https://github.com/fiddur/sage-burner/issues/25) was really
-about, and the part a spreadsheet cannot do: a meal lead writing cashews into
+about: a meal lead writing cashews into
 Saturday's dinner has no way of knowing that two of the thirty-four people there
 that evening cannot eat nuts. `pantry_item_allergy` is the join that makes it
 possible — a pantry thing tagged with items from the **same vocabulary members

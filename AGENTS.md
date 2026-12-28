@@ -48,8 +48,8 @@ type definitions. All layers import from it — never duplicate a schema.
   which the songbook renders with), `roster.ts` (`withPlaces`, which draws the line between a
   place and the waiting list), `pantry.ts` (`whereSaid` and `bySpot`, which say where a thing
   lives and in what order a room is walked), `units.ts` (`quantitySaid` and `summedIn`, which say
-  and add up amounts in Grotti's units), `shopping.ts` (`shoppingSections` and `grottiSections`,
-  which split a list into what the page shows) and `cards.ts` (`whereItBelongs`, which names the burn a feed
+  and add up amounts in Grotti's units), `shopping.ts` (`grottiSections`, which splits a list
+  into what the page shows, and `headcountOn`, which counts who is there on a day) and `cards.ts` (`whereItBelongs`, which names the burn a feed
   card is about for the page and the digest alike, and `rideTitle` and `rideBody`, which say
   what a journey's card is headed by and holds). Nothing under `schemas/`.
 - **Every endpoint lives in `routes.ts` and nowhere else.** The client builds its

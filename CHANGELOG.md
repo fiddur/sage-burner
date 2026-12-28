@@ -12,7 +12,10 @@ under today's heading, and make a new heading when there is none.
 - **The pantry and the shopping list move to Grotti.** The house keeps one pantry and its shopping
   lists there, and the pages here show them. You need no account in it: what you count or tick off
   is there in your name. Until an organiser has connected it under ⚙️ → Grotti, the Pantry and
-  Shopping list pages are hidden. Nothing that was in them is lost.
+  Shopping list pages are hidden. The things in the pantry, the hearts and the ingredients are kept.
+- **Grotti is the only place for them now.** A burn has a shopping list once an organiser has chosen
+  one, and the page says so until then. Rooms are added, renamed and put in order in Grotti. What was
+  ticked off on the old shopping list here is gone.
 - **The shopping list shows what is in the cart.** Put a thing away in a room and the pantry knows
   there is more of it. **Put everything away…** does the whole cart in one form. Change a sitting and
   the list follows, without bringing back what has been bought.

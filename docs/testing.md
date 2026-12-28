@@ -444,24 +444,33 @@ phone" means 360px.
 The pages of the pantry and the shopping list are hidden until Grotti is connected, so start with
 the first check. Grotti runs from its own checkout: `pnpm build`, `pnpm seed <folder>`, which prints
 cookies to sign in with, then `DATA_DIR=<folder> PORT=3100 node apps/backend/src/server.ts`. Use
-`localhost` for one of the two and `127.0.0.1` for the other, so that they are two sites. The checks
-further down that name **From the pantry**, **Special for a meal** or **Bought** are for a burn with no
-list chosen, and the import is for a pantry that Grotti does not keep: with Grotti connected it is
-refused and says so.
+`localhost` for one of the two and `127.0.0.1` for the other, so that they are two sites. A new
+installation has no things and no rooms, so have some in the household, among them Cashew and Beans,
+black.
 
 - [ ] Before connecting: no Pantry and no Shopping list in ☰, and no **Shopping list** link on
-      Meals. `/pantry` says it comes from Grotti, with a link to connect it for an admin only.
-- [ ] Count some things through `PUT /api/pantry/:id/stock` first. Then ⚙️ → **Grotti** as an admin:
-      type its address, press **Connect**, allow it in Grotti, choose the household and **Add the rooms and amounts
-      from here**. The move runs by itself; afterwards
-      Grotti has every room and thing, the counts have the names of who made them, and the
-      ingredients of the sittings still point at the same things.
+      Meals. `/pantry` says it comes from Grotti, with a link to connect it for an admin only. Adding
+      a thing through `POST /api/admin/pantry` is refused with 503, `grotti_stopped`.
+- [ ] ⚙️ → **Grotti** as an admin: type its address, press **Connect**, allow it in Grotti and choose
+      the household, with either answer about the rooms and amounts. The move runs by itself;
+      afterwards the Pantry page has every room and thing of that household, and each thing says
+      **New from Grotti** until an admin has saved it.
+- [ ] Count some things and pick one for a sitting. Disconnect, connect again and choose an empty
+      household with **Add the rooms and amounts from here**. Afterwards that one has every room and
+      thing, the counts have the names of who made them, and the ingredients of the sittings still
+      point at the same things.
 - [ ] Copy a few things to another household in Grotti by hand, in rooms with other names, and connect
       to it with **Keep the rooms and amounts that Grotti has**: each of them has one room and one
       amount, the one from Grotti, on both sides. One that is called "Cumin (spiskummin)" here, and Cumin
       with the other name Spiskummin there, is one thing afterwards.
 - [ ] Connect as somebody who only belongs to the household: the move stops and names the rooms that
       cannot be added. Nothing here has changed.
+- [ ] ⚙️ → **Grotti** says that rooms are added, renamed and put in order in Grotti, with a link to the
+      household there. Rename a room: its new name is on the Pantry page after a reload, with
+      everything still in it.
+- [ ] Open ☰ → Shopping list for a burn with no list chosen: the page says that the burn has none
+      yet and shows nothing else. An admin has a link to choose one, and another member is told that
+      an organiser can.
 - [ ] Make a new list for a burn. What its sittings and hearts ask for is on it in Grotti within a few
       seconds, less what is at home. Change an amount on a sitting: the list in Grotti follows.
 - [ ] As another member, count a thing with **Inventory management** on: Grotti shows the count with
@@ -485,13 +494,14 @@ refused and says so.
       a few minutes: still one. Connect again, end it again: a second line.
 - [ ] Delete the list of a coming burn in Grotti, then open the shopping list of that burn. Within a
       minute the bell of every admin names the list and the burn, once.
-- [ ] **Disconnect Grotti**: the pages are hidden and `GET /api/pantry` still has everything. Connect the
+- [ ] **Disconnect Grotti**: the pages are hidden and `GET /api/pantry` still has everything, while
+      `PUT /api/pantry/:id/stock` is refused with 503 and changes nothing. Connect the
       same household again and choose the same list: nothing on it is doubled, and no amount in the
       pantry has changed, also for something that was put away in Grotti.
 - [ ] Stop Grotti, put back a copy of its data folder from before the move and start it again. Within a
       minute the pantry has moved again, with every room, spot and count.
 
-- [ ] ☰ → Pantry as a member: the seeded list is there, ordered by name, with where each
+- [ ] ☰ → Pantry as a member: what the household has is there, ordered by name, with where each
       thing lives beside it — the room and the box, rooms apart by a middot — and no buttons on
       the row at all. Searching narrows it as you type; the chips show one kind at a time, and
       **Not counted** shows only what nobody has answered for.
@@ -510,9 +520,6 @@ refused and says so.
 - [ ] As an admin: add a thing, naming its kind, unit and the rooms and boxes it lives in; it appears in the
       list. Add a second one with the same name in different capitals — the page says something
       is already called that and offers renaming or restoring, rather than "could not add that".
-- [ ] ⚙️ → **Pantry places** as an admin: the rooms are listed in Grotti's order with how many things
-      each holds, and a link to change them there. Rename one in Grotti: its new name is on the
-      Pantry page after a reload, with everything still in it.
 - [ ] Pantry as a member, with a room chip pressed: only what is in that room is listed, in box
       order — `R2` before `R10`, and anything with no box last — with the box large beside the
       name and the count buttons under it. Reload the page: the room is still chosen, because it
@@ -526,16 +533,6 @@ refused and says so.
 - [ ] As an admin, the pen turns a row into its fields and Save puts it back changed; the
       bin asks first and then moves the row to **Taken off**, where Restore brings it back with
       its count intact. A member does not see the withdrawn row at all.
-- [ ] `pnpm --filter sage-burner-backend pantry:import <file.tsv>`, whose first line names
-      `name`, `kind`, `unit` and then one column per room (`Kitchen`, `Cellar`, …): it says how
-      many were added and how many updated, a row already on the list keeps its count, the cells
-      under a room show up as boxes on that row, and a file with a kind nobody named is refused
-      naming the line.
-- [ ] The same file with a column naming no room: it is refused before anything is written, and
-      the message names that column.
-- [ ] The same file with a last column, `need more`, and a word in one row's cell: that row comes
-      back from the import with **Need more** lit and no name beside it, and nothing else on the
-      list is flagged.
 - [ ] Meals, as a member who has joined the burn: below the plan are **What do you want for
       breakfast?**, **Snacks** and **Around the house**, each thing with the faces of who
       hearted it and the count, most wanted first. Press a heart: the count goes up and your
@@ -545,16 +542,15 @@ refused and says so.
 - [ ] Leave the burn with hearts given: the counts drop by one.
 - [ ] ☰ → Pantry with a burn chosen in the bar: every row carries a heart, spices included.
       With no burn in the bar there is no heart anywhere on the page.
-- [ ] Meals → **Shopping list**, or ☰ → Shopping list: every hearted thing that is not
-      _plenty_ is there with how many want it, what the pantry says is in the house and where
-      it lives. Nothing nobody asked for is listed. **Show the n things there is enough of**
-      unfolds the _plenty_ ones and hides them again.
+- [ ] Meals → **Shopping list**, or ☰ → Shopping list: every hearted thing is there with how
+      many want it, what the pantry says is in the house and where it lives. Nothing nobody
+      asked for is listed. **Show the n things there is enough of** unfolds what there is
+      enough of and hides it again.
 - [ ] Tick something off in one browser with a second browser open on the page: within a
-      minute it is under **Bought** in both, with who bought it and when. Untick it in the
-      second: it is back on the list in both. Two browsers ticking the same thing name the
-      first of them.
+      minute it is under **In the cart** in both, with who ticked it and when. Untick it in the
+      second: it is back on the list in both.
 - [ ] **Copy as text**, then paste: one line per thing to buy with its amount, what asked
-      for it and where it lives, and nothing that is bought or already plentiful in it.
+      for it and where it lives, and nothing that is in the cart or already at home in it.
 - [ ] Meals: every sitting but a chore has an **Ingredients** link under its food idea, with
       the number written so far in brackets; it opens that sitting on the Programme grid.
 - [ ] Open a sitting from the Programme grid: under the crews is **Ingredients**, with
@@ -566,14 +562,13 @@ refused and says so.
       for as well, and the line appears marked _special buy_ rather than _pantry_.
 - [ ] Change a line's amount and leave the box (or press Enter): it sticks after a reload.
       Leave it empty and the line reads _to taste_. The ✕ takes a line off.
-- [ ] Set **Feeds** to 10 and write 1 kg of something. On the shopping list that thing now
-      says what to buy for the people there on that sitting's day — for twenty of them, 2 kg.
+- [ ] Set **Feeds** to 10 and write 1 kg of something there is none of at home. On the shopping
+      list that thing now says what to buy for the people there on that sitting's day — for
+      twenty of them, 2 kg.
 - [ ] Join the burn with an arrival date after the first sitting's day, or a departure before
       the last: the note above the list names a different number for each day, and the amounts
       for the sittings on the days you miss are lower than the others.
 - [ ] Type 40 into **Buying for**: every amount goes up at once; empty it and they go back.
-- [ ] A special buy from two sittings is one row under **Special for a meal**; ticking it
-      marks both, and it moves to **Bought** only once every line of it is ticked.
 - [ ] As an admin, with the same special buy written on two sittings of a burn still to
       come: at the foot of the Pantry page, **Written on sittings, not in the pantry**
       lists it once with "2 sittings" and one of them named. Press **Promote**: the add
@@ -589,7 +584,7 @@ refused and says so.
       with what you typed still in the boxes. **Back** returns to the form with everything still
       filled
       in. Press **Add it** again — the boxes still hold what you typed, not the figures they
-      were seeded with — change one box, empty another and press **Promote**: the thing
+      started with — change one box, empty another and press **Promote**: the thing
       is on the list, the page says how many lines now point at the pantry, and those sittings
       show the amounts you typed — the emptied one reading _to taste_.
 - [ ] With nothing written by hand on any burn still to come, the section is not there
@@ -614,9 +609,8 @@ refused and says so.
       "Need more, asked by <you> · <when>" appears under the name; the count beside it is
       untouched. Press it again and both go. It is there with no burn chosen in the bar.
 - [ ] Count that same row **Plenty** and press **Need more** on it: the shopping list has it
-      under **From the pantry** saying "the pantry says: need more", rather than folded away
-      under **Show the n things there is enough of**. Tick it bought and reload the Pantry
-      page — the flag is gone, and unticking it does not bring the flag back.
+      under **To buy** as added by you, rather than folded away under **Show the n things there
+      is enough of**.
 - [ ] As an admin, put a **Note** on **Beans, black** through the pen, saying that the kg is a
       dry weight and what it comes to in dl, and save. A small info icon appears after the kind
       on that row, in both toggle states and for every member; clicking it opens the sentence
@@ -630,9 +624,6 @@ refused and says so.
       `said.getBoundingClientRect().right <= document.documentElement.clientWidth` — and
       `document.documentElement.scrollWidth` is still 390. At 1280px, open the same note on a
       written line in the sitting panel: the bubble's right edge is inside `.dream-panel`.
-- [ ] `pantry:import` a sheet with a `note` column: the cells land on the rows, and a row whose
-      cell is empty keeps the note it already had. A row whose note runs past 500 characters is
-      refused naming the line and the length, and nothing is written.
 - [ ] Type "cash" in the sitting's add box: the **Nuts** mark shows beside the match.
 - [ ] The shopping list on a wide screen: the _Asked for by_ cell of Cashew says "1 cannot
       eat this".

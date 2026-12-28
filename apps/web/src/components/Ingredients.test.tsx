@@ -44,7 +44,6 @@ const line = (over: Partial<MealIngredient> = {}): MealIngredient => ({
   name: 'Rice, basmati',
   unit: 'kg',
   amount: 1.2,
-  bought: null,
   pantry: {
     places: [{ place_id: 'pl-2', name: 'Hallway', spot: 'bucket' }],
     stock_level: 'plenty',

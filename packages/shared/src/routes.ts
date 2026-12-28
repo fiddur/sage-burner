@@ -70,9 +70,6 @@ import type {
   NotificationSettings,
   OAuthSettingsUpdate,
   PantryCreateInput,
-  PantryPlaceCreate,
-  PantryPlaceOrder,
-  PantryPlaceUpdate,
   PantrySpot,
   PantryStock,
   PantryUpdate,
@@ -306,11 +303,6 @@ export const apiRoutes = {
     fastify: '/api/admin/pantry',
     path: () => '/api/admin/pantry',
   },
-  addPantryPlace: {
-    method: 'POST',
-    fastify: '/api/admin/pantry-places',
-    path: () => '/api/admin/pantry-places',
-  },
   addQuestion: {
     method: 'POST',
     fastify: '/api/admin/questions',
@@ -426,11 +418,6 @@ export const apiRoutes = {
     method: 'DELETE',
     fastify: '/api/admin/allergy-items/:id',
     path: (id: string) => `/api/admin/allergy-items/${encodeURIComponent(id)}`,
-  },
-  deletePantryPlace: {
-    method: 'DELETE',
-    fastify: '/api/admin/pantry-places/:id',
-    path: (id: string) => `/api/admin/pantry-places/${encodeURIComponent(id)}`,
   },
   deletePlace: {
     method: 'DELETE',
@@ -826,18 +813,6 @@ export const apiRoutes = {
     path: (eventId: string, itemId: string) =>
       `/api/events/${encodeURIComponent(eventId)}/pantry/${encodeURIComponent(itemId)}/heart`,
   },
-  markPantryBought: {
-    method: 'PUT',
-    fastify: '/api/events/:eventId/pantry/:itemId/bought',
-    path: (eventId: string, itemId: string) =>
-      `/api/events/${encodeURIComponent(eventId)}/pantry/${encodeURIComponent(itemId)}/bought`,
-  },
-  unmarkPantryBought: {
-    method: 'DELETE',
-    fastify: '/api/events/:eventId/pantry/:itemId/bought',
-    path: (eventId: string, itemId: string) =>
-      `/api/events/${encodeURIComponent(eventId)}/pantry/${encodeURIComponent(itemId)}/bought`,
-  },
   flagPantryNeedMore: {
     method: 'PUT',
     fastify: '/api/pantry/:id/need-more',
@@ -857,16 +832,6 @@ export const apiRoutes = {
     method: 'DELETE',
     fastify: '/api/meal-ingredients/:id',
     path: (id: string) => `/api/meal-ingredients/${encodeURIComponent(id)}`,
-  },
-  markIngredientBought: {
-    method: 'PUT',
-    fastify: '/api/meal-ingredients/:id/bought',
-    path: (id: string) => `/api/meal-ingredients/${encodeURIComponent(id)}/bought`,
-  },
-  unmarkIngredientBought: {
-    method: 'DELETE',
-    fastify: '/api/meal-ingredients/:id/bought',
-    path: (id: string) => `/api/meal-ingredients/${encodeURIComponent(id)}/bought`,
   },
   getPlaces: {
     method: 'GET',
@@ -1087,11 +1052,6 @@ export const apiRoutes = {
     fastify: '/api/admin/allergy-items/order',
     path: () => '/api/admin/allergy-items/order',
   },
-  reorderPantryPlaces: {
-    method: 'PUT',
-    fastify: '/api/admin/pantry-places/order',
-    path: () => '/api/admin/pantry-places/order',
-  },
   reorderPlaces: {
     method: 'PUT',
     fastify: '/api/events/:eventId/places/order',
@@ -1123,11 +1083,6 @@ export const apiRoutes = {
     fastify: '/api/pantry/:id/places/:placeId',
     path: (id: string, placeId: string) =>
       `/api/pantry/${encodeURIComponent(id)}/places/${encodeURIComponent(placeId)}`,
-  },
-  updatePantryPlace: {
-    method: 'PATCH',
-    fastify: '/api/admin/pantry-places/:id',
-    path: (id: string) => `/api/admin/pantry-places/${encodeURIComponent(id)}`,
   },
   restorePantryItem: {
     method: 'POST',
@@ -1521,10 +1476,7 @@ export interface RouteBodies {
   clearShopping: ShoppingClear
   putShoppingAway: ShoppingPutAway
   addPantryItem: PantryCreateInput
-  addPantryPlace: PantryPlaceCreate
   putPantrySpot: PantrySpot
-  reorderPantryPlaces: PantryPlaceOrder
-  updatePantryPlace: PantryPlaceUpdate
   addQuestion: FormQuestionCreateInput
   adminAddAttendance: AttendanceCreate
   bringThis: Helper

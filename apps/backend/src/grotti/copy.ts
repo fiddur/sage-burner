@@ -13,7 +13,6 @@ import {
   pantryItemAllergy,
   pantryItemPlace,
   pantryPlace,
-  pantryPurchase,
 } from '../db/schema.ts'
 import { heldCount, totalsOf } from './counts.ts'
 
@@ -66,7 +65,7 @@ const moveIngredients = (tx: Transaction, from: Item, into: Item) => {
 const moveWhatPointsAt = (tx: Transaction, from: Item, into: Item) => {
   moveIngredients(tx, from, into)
 
-  for (const table of [pantryHeart, pantryItemAllergy, pantryPurchase] as const) {
+  for (const table of [pantryHeart, pantryItemAllergy] as const) {
     const rows = tx.select().from(table).where(eq(table.item_id, from.id)).all()
 
     for (const row of rows) {

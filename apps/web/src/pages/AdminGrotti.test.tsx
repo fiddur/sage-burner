@@ -319,13 +319,18 @@ describe('Grotti at work', () => {
 
   const saved = () => vi.fn<AdminGrottiApi['setBurnShoppingList']>(() => Promise.resolve(NOTHING))
 
-  it('says where the pantry is, who connected it and when it was read', async () => {
+  it('says where the pantry is and its rooms are changed, who connected it and when it was read', async () => {
     renderPage(working())
 
     expect((await screen.findByRole('link', { name: 'grotti.example.org' })).getAttribute('href')).toBe(
       'https://grotti.example.org',
     )
-    expect(screen.getByText('Ekbacken')).toBeTruthy()
+    expect(screen.getByText('Ekbacken').closest('p')?.textContent).toBe(
+      'The pantry is kept at grotti.example.org, in the household Ekbacken. Rooms are added, renamed and put in order there.',
+    )
+    expect(screen.getByRole('link', { name: 'there' }).getAttribute('href')).toBe(
+      'https://grotti.example.org/household',
+    )
     expect(screen.getByText(/^Connected by Ada 30 Jul.*Last read 31 Jul/)).toBeTruthy()
   })
 

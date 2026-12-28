@@ -16,15 +16,6 @@ export type PantryPlace = z.infer<typeof pantryPlaceSchema>
 export const pantryPlacesResponseSchema = z.object({ places: z.array(pantryPlaceSchema) })
 export type PantryPlacesResponse = z.infer<typeof pantryPlacesResponseSchema>
 
-export const pantryPlaceCreateSchema = pantryPlaceSchema.omit({ id: true, order: true }).strict()
-export type PantryPlaceCreate = z.infer<typeof pantryPlaceCreateSchema>
-
-export const pantryPlaceUpdateSchema = pantryPlaceCreateSchema.partial().strict()
-export type PantryPlaceUpdate = z.infer<typeof pantryPlaceUpdateSchema>
-
-export const pantryPlaceOrderSchema = z.object({ ids: z.array(idSchema) }).strict()
-export type PantryPlaceOrder = z.infer<typeof pantryPlaceOrderSchema>
-
 const spotField = z.string().trim().max(MAX_SPOT)
 
 export const pantrySpotSchema = z.object({ spot: spotField }).strict()
@@ -138,17 +129,7 @@ export const pantryHeartsSchema = z.object({
 })
 export type PantryHearts = z.infer<typeof pantryHeartsSchema>
 
-export const pantryBoughtSchema = z.object({
-  by: idSchema.nullable(),
-  by_name: z.string().nullable(),
-  at: dateTimeSchema,
-})
-export type PantryBought = z.infer<typeof pantryBoughtSchema>
-
-export const eventPantryItemSchema = pantryItemSchema.extend({
-  hearts: pantryHeartsSchema,
-  bought: pantryBoughtSchema.nullable(),
-})
+export const eventPantryItemSchema = pantryItemSchema.extend({ hearts: pantryHeartsSchema })
 export type EventPantryItem = z.infer<typeof eventPantryItemSchema>
 
 export const eventPantryResponseSchema = z.object({ items: z.array(eventPantryItemSchema) })

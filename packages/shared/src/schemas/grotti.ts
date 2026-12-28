@@ -103,7 +103,6 @@ export const shoppingListSchema = z.object({
   gone: z.boolean(),
   seen: seenSchema,
   items: z.array(shoppingItemSchema),
-  ticked_before: z.array(z.string()),
 })
 export type ShoppingList = z.infer<typeof shoppingListSchema>
 

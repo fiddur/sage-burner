@@ -4,7 +4,7 @@ import { asc, eq, inArray, sql } from 'drizzle-orm'
 
 import type { Database } from './db/index.ts'
 
-import { account, mealIngredient, pantryItem } from './db/schema.ts'
+import { mealIngredient, pantryItem } from './db/schema.ts'
 import { tagsFor } from './pantry-allergies.ts'
 import { placesFor } from './pantry-places.ts'
 
@@ -17,9 +17,6 @@ const lines = (db: Database) =>
       written_name: mealIngredient.name,
       written_unit: mealIngredient.unit,
       amount: mealIngredient.amount,
-      bought_by: mealIngredient.bought_by,
-      bought_by_name: account.name,
-      bought_at: mealIngredient.bought_at,
       pantry_name: pantryItem.name,
       pantry_unit: pantryItem.unit,
       stock_level: pantryItem.stock_level,
@@ -27,7 +24,6 @@ const lines = (db: Database) =>
     })
     .from(mealIngredient)
     .leftJoin(pantryItem, eq(pantryItem.id, mealIngredient.pantry_item_id))
-    .leftJoin(account, eq(account.id, mealIngredient.bought_by))
 
 type Line = Awaited<ReturnType<typeof lines>>[number]
 
@@ -41,8 +37,6 @@ const asIngredient = (
   name: row.pantry_name ?? row.written_name ?? '',
   unit: row.pantry_unit ?? row.written_unit ?? '',
   amount: row.amount,
-  bought:
-    row.bought_at === null ? null : { by: row.bought_by, by_name: row.bought_by_name, at: row.bought_at },
   pantry:
     row.pantry_item_id === null
       ? null
