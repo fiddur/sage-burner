@@ -218,6 +218,52 @@ describe('what is in Grotti already', () => {
     expect(items.map(({ id }) => kitchen.itemNow(id).stock_level)).toEqual(['out', 'plenty'])
   })
 
+  describe('when somebody has copied the pantry to Grotti by hand', () => {
+    const COPIED = '2026-12-28T07:50:00.000Z'
+
+    const copied = (place_id: string | null, amount: number, made_at = COPIED) => {
+      const thing = fake.addThing('Rice')
+      fake.count(thing, {
+        place_id,
+        level: 'some',
+        amount,
+        unit: 'g',
+        change: { id: 'copied', made_at, seen: 0 },
+      })
+      const rice = kitchen.item('Rice', { ...counted('some'), stock_amount: 5, unit: 'kg' })
+      kitchen.put(rice.id, kitchen.room('Cellar').id, 'R2')
+
+      return rice.id
+    }
+
+    it('counts nothing twice in a room with the same name, and writes the spot there', async () => {
+      const place = fake.addPlace('Cellar')
+      const id = copied(place.id, 5000)
+      await move()
+
+      expect(fake.things).toHaveLength(1)
+      expect(fake.things[0]?.stock).toMatchObject([{ place_id: place.id, spot: 'R2' }])
+      expect(kitchen.itemNow(id).stock_amount).toBe(5)
+    })
+
+    it.each([
+      ['another room', () => fake.addPlace('Källaren').id],
+      ['no room', () => null],
+    ])('counts nothing twice when it was put in %s', async (_where, placed) => {
+      const id = copied(placed(), 5000)
+      await move()
+
+      expect(kitchen.itemNow(id).stock_amount).toBe(5)
+    })
+
+    it('still brings what is counted here when the household has another amount in a room of its own', async () => {
+      const id = copied(fake.addPlace('Kitchen').id, 2000)
+      await move()
+
+      expect(kitchen.itemNow(id).stock_amount).toBe(7)
+    })
+  })
+
   it('does not say “not counted” in a room that Grotti has counted', async () => {
     const place = fake.addPlace('Cellar')
     fake.count(fake.addThing('Rice'), { place_id: place.id, level: 'plenty' })

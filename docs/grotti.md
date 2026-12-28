@@ -51,6 +51,10 @@ replaces is a count that is older than the one here.
 
 - A thing or a room with the same name in Grotti becomes the same one, also when the name is
   one of a thing's other names there. Where both had a note or a spot, Grotti's is kept.
+- **Where somebody has copied the pantry to Grotti by hand already**, nothing is counted twice:
+  the later count stands in a room of the same name, and an amount that is in another room
+  there, or in none, with the same figure and a later date is taken for the same one. A thing
+  that was given another name there is added as a new one.
 - A count keeps who made it and when. It is only sent where it is newer than everything
   Grotti knows about that thing in that room: a count, something put in, something used up. So
   connecting again never adds an amount to itself. A count that was made for a thing in several
@@ -70,13 +74,15 @@ replaces is a count that is older than the one here.
 
 ### When Grotti is put back to an older copy
 
-It is noticed when its change number is lower than the highest one seen here, or when a thing
-that is linked here is older there than here, or unknown there. Then nothing here is removed,
+It is noticed when its change number is lower than the highest one seen here. When the whole
+pantry is read, as after connecting again, it is also noticed when a thing that is linked here
+is older there than here, or unknown there. A copy that has had more changes than were ever
+seen here before this app asks again is not noticed otherwise. Then nothing here is removed,
 and the pantry moves again by itself, which hides the pages for as long as that takes. Newer
 counts, what the burns need and **Need more** are sent again. Names, notes and spots follow
 the older copy, and what was removed in Grotti after that copy was made comes back. A room
-that was removed in Grotti after the copy was made can be counted twice, so look at what
-stood there.
+that was removed in Grotti after the copy was made can be counted twice, and what was taken out of
+a room with ✕ can be back in it, so look at those.
 
 ## A copy is kept here
 
@@ -158,8 +164,8 @@ chosen where it is the same household.
 **Disconnect Grotti** hides the pages and keeps the copy, with the counts as they were last
 read. The list and what was on it stay in Grotti. When Grotti cannot be told, the page says so,
 and the connection has to be ended there too. Connecting to the same address again goes on as
-the same app in Grotti. If Grotti has been put back to an older copy meanwhile, an old
-connection may be left there to end by hand.
+the same app in Grotti. If it could not be told, or was put back to an older copy, an
+old connection can be left there to end by hand. It does not ask for anything twice.
 
 ## In the code
 

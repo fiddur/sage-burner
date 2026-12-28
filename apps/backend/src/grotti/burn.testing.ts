@@ -25,7 +25,6 @@ export const givens = (db: Database) => {
       id: INSTALLATION_ID,
       address: GROTTI_ADDRESS,
       client_id: 'app_0',
-      redirect_uri: 'https://burn.example/api/admin/grotti/callback',
       connection_id: 'first',
       access_token: 'access-1',
       refresh_token: 'refresh-1',

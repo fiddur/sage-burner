@@ -6,7 +6,7 @@ const API_CACHES = 'sage-burner-api-'
 
 export const API_CACHE = `${API_CACHES}v2`
 
-export const holdsReads = (cacheName: string): boolean => cacheName.startsWith(API_CACHES)
+const holdsReads = (cacheName: string): boolean => cacheName.startsWith(API_CACHES)
 
 export const isOutdated = (cacheName: string): boolean => holdsReads(cacheName) && cacheName !== API_CACHE
 
@@ -14,6 +14,32 @@ export const isSigningOut = ({ method, url }: { method: string; url: string }, o
   const { pathname, origin: asked } = new URL(url)
 
   return asked === origin && method === apiRoutes.logout.method && pathname === apiRoutes.logout.path()
+}
+
+export const createReads = (caches: Pick<CacheStorage, 'delete' | 'keys' | 'open'>) => {
+  let times_signed_out = 0
+
+  const drop = async (isUnwanted: (cacheName: string) => boolean): Promise<void> => {
+    const unwanted = (await caches.keys()).filter(isUnwanted)
+    await Promise.all(unwanted.map((name) => caches.delete(name)))
+  }
+
+  return {
+    session: () => times_signed_out,
+    dropOutdated: () => drop(isOutdated),
+    signOut: () => {
+      times_signed_out += 1
+
+      return drop(holdsReads)
+    },
+    keep: async (session: number, key: Request | string, response: Response): Promise<void> => {
+      if (session !== times_signed_out) return
+
+      const cache = await caches.open(API_CACHE)
+      await cache.put(key, response)
+      if (session !== times_signed_out) await drop(holdsReads)
+    },
+  }
 }
 
 export const SHELL_KEY = '/index.html'

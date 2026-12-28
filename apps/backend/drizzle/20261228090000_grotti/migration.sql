@@ -18,7 +18,6 @@ CREATE TABLE `grotti_setting` (
 	`id` text PRIMARY KEY NOT NULL,
 	`address` text NOT NULL,
 	`client_id` text NOT NULL,
-	`redirect_uri` text NOT NULL,
 	`connection_id` text NOT NULL,
 	`access_token` text NOT NULL,
 	`refresh_token` text NOT NULL,
@@ -38,6 +37,12 @@ CREATE TABLE `grotti_setting` (
 	CONSTRAINT "grotti_setting_address_check" CHECK("address" glob 'http*://*'),
 	CONSTRAINT "grotti_setting_moved_check" CHECK("moved_at" is null or "household_id" is not null),
 	CONSTRAINT "grotti_setting_trouble_check" CHECK("trouble" is null or "trouble" in ('stopped', 'unreachable'))
+);
+--> statement-breakpoint
+CREATE TABLE `grotti_app` (
+	`address` text PRIMARY KEY NOT NULL,
+	`client_id` text NOT NULL,
+	`redirect_uri` text NOT NULL
 );
 --> statement-breakpoint
 CREATE TABLE `grotti_state` (

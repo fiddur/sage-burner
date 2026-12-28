@@ -37,7 +37,6 @@ const build = async (
     id: INSTALLATION_ID,
     address: GROTTI_ADDRESS,
     client_id: 'app_1',
-    redirect_uri: 'https://burn.example/api/admin/grotti/callback',
     connection_id: 'first',
     ...server.issue(),
     expires_at: LATER,

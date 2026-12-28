@@ -163,6 +163,22 @@ const isCountedElsewhere = (
     })
 }
 
+const wasCopiedByHand = (
+  { counts }: Bringing,
+  { stock }: GrottiThing,
+  { counting: { amount, place_id, unit }, made_at }: Counted,
+): boolean =>
+  counts.length === 0 &&
+  amount !== undefined &&
+  unit !== undefined &&
+  stock
+    .filter((row) => row.place_id !== place_id)
+    .some(
+      (row) =>
+        Date.parse(lastDone(row)?.at ?? '') > Date.parse(made_at) &&
+        Math.abs((summedIn(row.amounts, unit) ?? Number.NaN) - amount) < 0.001,
+    )
+
 const isMissingSpot = (row: GrottiStock | undefined, spot: string): boolean =>
   row === undefined || (spot !== '' && row.spot === '' && row.used_up === null)
 
@@ -192,6 +208,7 @@ export const bringStock = async (
     const row = rowIn(latest, counting.place_id)
     if (!isNewsTo(row, counted)) continue
     if (row === undefined && isCountedElsewhere(item, thing, counted)) continue
+    if (row === undefined && wasCopiedByHand(item, thing, counted)) continue
 
     const isOurs = isMissingSpot(row, spot)
     const refused = await send({ ...counting, ...(isOurs ? { spot } : {}) }, counted.by, counted.made_at)

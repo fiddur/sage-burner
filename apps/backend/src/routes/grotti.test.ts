@@ -156,7 +156,7 @@ describe('connecting Grotti', () => {
     )
 
     expect(await settingNow()).toBeUndefined()
-    expect(on.server.requests.filter(({ url }) => url.endsWith('/oauth/token'))).toEqual([])
+    expect(on.server.requests.filter(({ body }) => body?.includes('authorization_code'))).toEqual([])
   })
 
   it('says when the person said no', async () => {
@@ -255,6 +255,17 @@ describe('connecting again', () => {
     const after = await settingNow()
     expect(after?.client_id).toBe(before?.client_id)
     expect(after?.connection_id).not.toBe(before?.connection_id)
+  })
+
+  it('is the same app also after it was disconnected, when Grotti could not be told', async () => {
+    const elin = await connected()
+    on.server.goesDown(true)
+    expect((await on.call(at('disconnectGrotti'), elin.cookie)).json()).toEqual({ has_ended: false })
+    on.server.goesDown(false)
+
+    await connect(elin.cookie)
+
+    expect((await settingNow())?.client_id).toBe('app_1')
   })
 
   it('is a new app when Grotti has forgotten the one it was', async () => {

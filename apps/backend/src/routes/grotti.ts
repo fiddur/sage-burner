@@ -30,9 +30,11 @@ import { account, event, eventShopping, grottiList, grottiSetting, INSTALLATION_
 import { createGrottiApi } from '../grotti/api.ts'
 import { askWith } from '../grotti/ask.ts'
 import {
+  appAt,
   forgetConnection,
   GROTTI_STATE_TTL_SECONDS,
   mintState,
+  rememberApp,
   saveConnection,
   spendState,
   tieList,
@@ -123,7 +125,7 @@ export const registerGrottiRoutes = (
     return row?.name ?? null
   }
 
-  const connectionNow = async (setting: GrottiSetting): Promise<GrottiConnection> => {
+  const connectionNow = async (setting: GrottiSetting, has_lists: boolean): Promise<GrottiConnection> => {
     const state = stateOf(setting)
     const households = state === 'choosing' ? await within(api.households(), LIST_WAIT_MS) : undefined
     const { household_id, household_name, move_problem } = setting
@@ -132,7 +134,10 @@ export const registerGrottiRoutes = (
     return {
       address: setting.address,
       read_at: setting.read_at,
-      trouble: troubleOf(await grottiSettingFor(db), state !== 'choosing' || households !== undefined),
+      trouble: troubleOf(
+        await grottiSettingFor(db),
+        state === 'choosing' ? households !== undefined : has_lists,
+      ),
       state,
       household: household_id === null ? null : { id: household_id, name: household_name ?? '' },
       households: households?.ok === true ? households.value.map(({ id, name }) => ({ id, name })) : [],
@@ -152,7 +157,8 @@ export const registerGrottiRoutes = (
         : await within(at.api.lists(at.household_id), isDown ? TROUBLED_WAIT_MS : LIST_WAIT_MS)
 
     return {
-      connection: setting === undefined ? null : await connectionNow(setting),
+      connection:
+        setting === undefined ? null : await connectionNow(setting, at === undefined || lists !== undefined),
       lists: lists?.ok === true ? lists.value.map(({ id, name }) => ({ id, name })) : [],
       burns: await burnsAhead(),
     }
@@ -165,12 +171,15 @@ export const registerGrottiRoutes = (
   })
 
   const appFor = async (address: string, redirect_uri: string): Promise<Answer<string>> => {
-    const before = await grottiSettingFor(db)
-    const isSameApp = before?.address === address && before.redirect_uri === redirect_uri
+    const before = await appAt(db, address)
+    if (before?.redirect_uri === redirect_uri && (await isAppStillKnown(http, before))) {
+      return { ok: true, value: before.client_id }
+    }
 
-    return isSameApp && (await isAppStillKnown(http, before))
-      ? { ok: true, value: before.client_id }
-      : await registerApp(http, address, redirect_uri)
+    const registered = await registerApp(http, address, redirect_uri)
+    if (registered.ok) await rememberApp(db, { address, client_id: registered.value, redirect_uri })
+
+    return registered
   }
 
   app.post(apiRoutes.connectGrotti.fastify, async (request, reply) => {
@@ -233,7 +242,6 @@ export const registerGrottiRoutes = (
     saveConnection(db, now(), before, {
       address,
       client_id,
-      redirect_uri,
       tokens,
       account_id,
       households: households.value,

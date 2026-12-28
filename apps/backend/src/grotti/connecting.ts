@@ -7,6 +7,7 @@ import type { GrottiSetting } from './setting.ts'
 
 import {
   eventShopping,
+  grottiApp,
   grottiList,
   grottiSetting,
   grottiState,
@@ -49,10 +50,25 @@ export const spendState = async (db: Database, now: Date, state: string): Promis
   return row
 }
 
-export interface Connected {
+export interface App {
   address: string
   client_id: string
   redirect_uri: string
+}
+
+export const appAt = async (db: Database, address: string): Promise<App | undefined> => {
+  const [row] = await db.select().from(grottiApp).where(eq(grottiApp.address, address)).limit(1)
+
+  return row
+}
+
+export const rememberApp = async (db: Database, app: App): Promise<void> => {
+  await db.insert(grottiApp).values(app).onConflictDoUpdate({ target: grottiApp.address, set: app })
+}
+
+export interface Connected {
+  address: string
+  client_id: string
   tokens: GrottiTokens
   account_id: string
   households: readonly { id: string; name: string }[]
@@ -87,7 +103,6 @@ export const saveConnection = (
   const row = {
     address: made.address,
     client_id: made.client_id,
-    redirect_uri: made.redirect_uri,
     connection_id: randomUUID(),
     ...made.tokens,
     household_id: only?.id ?? null,

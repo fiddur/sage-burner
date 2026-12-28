@@ -5,8 +5,7 @@ import {
   API_CACHE,
   ASSET_LIMIT,
   cacheFor,
-  holdsReads,
-  isOutdated,
+  createReads,
   isSigningOut,
   OFFLINE_PAGE,
   planFor,
@@ -57,20 +56,16 @@ self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting())
 })
 
-const drop = async (isUnwanted: (cacheName: string) => boolean) => {
-  const unwanted = (await self.caches.keys()).filter(isUnwanted)
-  await Promise.all(unwanted.map((name) => self.caches.delete(name)))
-}
+const reads = createReads(self.caches)
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(drop(isOutdated).then(() => self.clients.claim()))
+  event.waitUntil(reads.dropOutdated().then(() => self.clients.claim()))
 })
 
-const put = async (cacheName: string, key: Request | string, response: Response) => {
-  const cache = await self.caches.open(cacheName)
+const putInShell = async (key: Request | string, response: Response) => {
+  const cache = await self.caches.open(SHELL_CACHE)
   await cache.put(key, response)
-
-  if (cacheName === SHELL_CACHE) await trim(cache, ASSET_LIMIT)
+  await trim(cache, ASSET_LIMIT)
 }
 
 const fromCache = async (cacheName: string, key: Request | string) => {
@@ -79,16 +74,20 @@ const fromCache = async (cacheName: string, key: Request | string) => {
 }
 
 const freshFirst = async (event: SwFetchEvent, plan: CachePlan, cacheName: string, key: Request | string) => {
+  const session = reads.session()
+
   try {
     const response = await fetch(event.request)
+    if (!worthStoring(plan, response)) return response
 
-    if (worthStoring(plan, response)) {
-      const keep = cacheName === API_CACHE ? await stamped(response, new Date().toISOString()) : response
-      event.waitUntil(put(cacheName, key, keep.clone()))
-      return keep
+    if (cacheName !== API_CACHE) {
+      event.waitUntil(putInShell(key, response.clone()))
+      return response
     }
 
-    return response
+    const read = await stamped(response, new Date().toISOString())
+    event.waitUntil(reads.keep(session, key, read.clone()))
+    return read
   } catch (offline) {
     const stored = await fromCache(cacheName, key)
     if (stored !== undefined) return stored
@@ -102,7 +101,7 @@ const cacheFirst = async (event: SwFetchEvent) => {
 
   const response = await fetch(event.request)
   if (worthStoring('asset', response)) {
-    event.waitUntil(put(SHELL_CACHE, event.request, response.clone()))
+    event.waitUntil(putInShell(event.request, response.clone()))
   }
 
   return response
@@ -120,7 +119,7 @@ const navigation = async (event: SwFetchEvent) => {
 }
 
 self.addEventListener('fetch', (event) => {
-  if (isSigningOut(event.request, self.location.origin)) event.waitUntil(drop(holdsReads))
+  if (isSigningOut(event.request, self.location.origin)) event.waitUntil(reads.signOut())
 
   const plan = planFor(event.request, self.location.origin)
   if (plan === 'skip') return
