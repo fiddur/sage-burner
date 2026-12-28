@@ -8,7 +8,7 @@ import { codeFor } from './errors.ts'
 
 export const noStore = (reply: FastifyReply) => reply.header('cache-control', 'no-store')
 
-export type ClientStatus = 400 | 401 | 403 | 404 | 409 | 415 | 429
+export type ClientStatus = 400 | 401 | 403 | 404 | 409 | 412 | 415 | 429
 
 export const sendError = (reply: FastifyReply, status: ClientStatus, code?: ErrorCode) =>
   reply.code(status).send(errorResponse(code ?? codeFor(status)))

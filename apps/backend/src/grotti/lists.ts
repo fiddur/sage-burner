@@ -5,7 +5,7 @@ import { and, asc, eq, exists, gte, inArray, isNotNull, isNull, lte, not, or, sq
 import { createHash, randomUUID } from 'node:crypto'
 
 import type { Database } from '../db/index.ts'
-import type { GrottiItem } from './answers.ts'
+import type { GrottiDone, GrottiItem } from './answers.ts'
 import type { ActingFor, GrottiApi, Refusal } from './api.ts'
 import type { GrottiSetting } from './setting.ts'
 
@@ -432,8 +432,11 @@ const reasonOf = ({ kind, by, label, amount, unit }: GrottiItem['parts'][number]
 
 const roundedUp = ({ amount, unit }: Quantity): Quantity => ({ amount: roundUp(amount, unit), unit })
 
+const doneBy = ({ by, at }: GrottiDone) => ({ by_name: by.name, at })
+
 const asShoppingItem = (item: GrottiItem, pantry_item_id: string | null): ShoppingItem => {
   const [tick] = item.ticks
+  const { put_away } = item
 
   return {
     id: item.id,
@@ -445,7 +448,8 @@ const asShoppingItem = (item: GrottiItem, pantry_item_id: string | null): Shoppi
     bought: item.bought.map(({ by, amount, unit }) => ({ amount, unit, by_name: by.name })),
     enough: item.enough,
     kept: item.kept,
-    ticked: tick === undefined ? null : { by_name: tick.by.name, at: tick.at },
+    put_away: put_away && doneBy(put_away),
+    ticked: tick === undefined ? null : doneBy(tick),
   }
 }
 
