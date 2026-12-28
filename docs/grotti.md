@@ -135,7 +135,9 @@ ticked and already counted, when somebody else changed it after the change numbe
 away was sent with. `put_away` on a `ShoppingItem` says who did it and when, from the item's
 `removals`. The page says so too, leaves it unticked and without an amount, and offers to take it off
 the list. In a form that is open it is unticked as soon as the page knows, also when the first answer
-was lost. What somebody ticks while the form is open starts unticked as well.
+was lost. A tick that is later than the putting away means that more was bought, as it does in Grotti,
+so then `put_away` is left out and the thing is put away as any other. What somebody ticks while the
+form is open starts unticked.
 
 Rooms are added, renamed and ordered in Grotti, since a room may hold things that have
 nothing to do with a burn. Writing where a thing lives, and taking it out of a room, works

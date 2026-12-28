@@ -795,7 +795,7 @@ describe('a list kept in Grotti', () => {
     const clearShopping = vi.fn<ShoppingApi['clearShopping']>(() => Promise.resolve(undefined))
     renderPage(withList({ items: [SALT_THERE, CARTED_SAFFRON] }, { clearShopping }))
 
-    expect(await screen.findByText(/^Kim has put this away already/u)).toBeTruthy()
+    expect(await screen.findByText(/^Kim has already put away what was bought of this/u)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Put away Saffron' }))
     expect(screen.queryByRole('button', { name: 'Take it off the list' })).toBeNull()
 
@@ -831,7 +831,7 @@ describe('a list kept in Grotti', () => {
     renderPage(withList({ items: [put_away, wanted({ id: 'g-9', name: 'Rice', kept: true })] }))
 
     expect(
-      await screen.findByText(/^Kim has put this away already.*An organiser can settle it/u),
+      await screen.findByText(/^Kim has already put away what was bought.*an organiser can settle it/u),
     ).toBeTruthy()
     expect(screen.getByText(/^Somebody took this off while it was being changed/u)).toBeTruthy()
   })
@@ -983,8 +983,8 @@ describe('a list kept in Grotti', () => {
       const form = await opened()
       expect(form.getByRole('checkbox', { name: 'Put away Salt' })).toHaveProperty('checked', false)
       expect(row(form, 'Salt').getByLabelText('Amount')).toHaveProperty('value', '')
-      expect(row(form, 'Salt').getByText(/^Kim has put this away already/u)).toBeTruthy()
-      expect(row(form, 'Saffron').queryByText(/has put this away already/u)).toBeNull()
+      expect(row(form, 'Salt').getByText(/^Kim has already put away what was bought of this/u)).toBeTruthy()
+      expect(row(form, 'Saffron').queryByText(/has already put away/u)).toBeNull()
 
       fireEvent.click(submit(form))
       await waitFor(() => expect(putShoppingAway).toHaveBeenCalledWith('e-1', { items: [SAFFRON], seen: 41 }))
@@ -1021,6 +1021,27 @@ describe('a list kept in Grotti', () => {
       expect(submit(form)).toHaveProperty('disabled', true)
     })
 
+    it('takes what was bought again as something new', async () => {
+      onAPhone()
+      const again = {
+        ...CARTED_SALT,
+        to_buy: [{ amount: 15, unit: 'kg' }],
+        ticked: { by_name: 'Kim', at: '2026-07-31T10:12:00.000Z' },
+      }
+      const getShoppingList = vi
+        .fn<ShoppingApi['getShoppingList']>()
+        .mockResolvedValueOnce({ list: listed({ items: CARTED }), buying_for: null })
+        .mockResolvedValue({ list: listed({ items: [again, CARTED_SAFFRON] }), buying_for: null })
+      renderPage(stub({ getShoppingList }))
+
+      const form = await opened()
+      type(form, 'Salt', 'Amount', '10')
+      fireEvent(globalThis.window, new Event('focus'))
+
+      await waitFor(() => expect(row(form, 'Salt').getByLabelText('Amount')).toHaveProperty('value', '15'))
+      expect(form.getByRole('checkbox', { name: 'Put away Salt' })).toHaveProperty('checked', false)
+    })
+
     it('says which things somebody else had taken care of', async () => {
       onAPhone()
       renderPage(
@@ -1032,7 +1053,8 @@ describe('a list kept in Grotti', () => {
 
       fireEvent.click(submit(await opened()))
 
-      const said = 'Salt, Saffron had already been put away or taken off, so nothing more was counted.'
+      const said =
+        'Salt, Saffron had already been put away or taken off, so nothing more of that was counted.'
       expect(await screen.findByText(said)).toBeTruthy()
       expect(screen.queryByRole('form', EVERYTHING)).toBeNull()
 
