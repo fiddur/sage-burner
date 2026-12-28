@@ -19,7 +19,6 @@ import {
   pantryItemAllergy,
   pantryItemPlace,
   pantryPlace,
-  pantryPurchase,
 } from '../db/schema.ts'
 
 export const NOW = '2026-09-18T10:00:00.000Z'
@@ -63,7 +62,6 @@ export const openKitchen = () => {
   const handle = createDb({ url: ':memory:' })
   runMigrations(handle)
   const { db } = handle
-  for (const table of [pantryItemPlace, pantryItemAllergy, pantryItem, pantryPlace]) db.delete(table).run()
   db.insert(event)
     .values({
       id: BURN,
@@ -181,10 +179,6 @@ export const openKitchen = () => {
         .orderBy(asc(allergyItem.label))
         .all()
         .map(({ label }) => label),
-    bought: (item_id: string) =>
-      db.insert(pantryPurchase).values({ item_id, event_id: BURN, bought_at: NOW }).run(),
-    purchases: (item_id: string) =>
-      db.select().from(pantryPurchase).where(eq(pantryPurchase.item_id, item_id)).all().length,
     connect: (over: Partial<typeof grottiSetting.$inferInsert> = {}) =>
       db
         .insert(grottiSetting)

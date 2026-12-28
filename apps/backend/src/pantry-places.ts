@@ -57,17 +57,3 @@ export const knownPlacements = async (
 
   return found.length === wanted.length ? wanted : undefined
 }
-
-export const setPlaces = async (
-  db: Database,
-  itemId: string,
-  placements: readonly PantryPlacement[],
-): Promise<void> => {
-  await db.delete(pantryItemPlace).where(eq(pantryItemPlace.item_id, itemId))
-
-  if (placements.length > 0) {
-    await db
-      .insert(pantryItemPlace)
-      .values(placements.map(({ place_id, spot }) => ({ item_id: itemId, place_id, spot })))
-  }
-}

@@ -12,8 +12,7 @@
     "test": "vitest run",
     "check": "tsc --noEmit && oxlint -c ../../.oxlintrc.json --type-aware",
     "fix": "oxfmt . && oxlint -c ../../.oxlintrc.json --fix",
-    "admin:create": "node src/cli/create-admin.ts",
-    "pantry:import": "node src/cli/import-pantry.ts"
+    "admin:create": "node src/cli/create-admin.ts"
   },
   "dependencies": {
     "@fastify/helmet": "^13.1.1",

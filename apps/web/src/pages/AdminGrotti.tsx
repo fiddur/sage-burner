@@ -464,7 +464,7 @@ const Working = ({
           , in the household <strong>{connection.household.name}</strong>
         </>
       )}
-      .
+      . Rooms are added, renamed and put in order <a href={`${connection.address}/household`}>there</a>.
     </p>
     <p class="form-note">
       Connected {connection.connected_by_name === null ? '' : `by ${connection.connected_by_name} `}

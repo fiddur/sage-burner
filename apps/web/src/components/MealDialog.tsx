@@ -10,6 +10,7 @@ import type {
 import { MAX_OPTION_LABEL } from '@sage-burner/shared'
 import { useState } from 'preact/hooks'
 
+import { useTypedOver } from '../typed-over.ts'
 import { usePhone } from '../viewport.ts'
 import { DreamPanel } from './DreamPanel.tsx'
 import { HelperStrip } from './HelperStrip.tsx'
@@ -60,7 +61,7 @@ export const MealDialog = ({
   const phone = usePhone()
   const [renaming, setRenaming] = useState(false)
   const [label, setLabel] = useState(meal.label)
-  const [idea, setIdea] = useState(meal.food_idea)
+  const [idea, setIdea] = useTypedOver(meal.food_idea)
 
   return (
     <DreamPanel
@@ -106,7 +107,10 @@ export const MealDialog = ({
             class="link-button"
             disabled={busy}
             aria-label={`Rename ${meal.label}`}
-            onClick={() => setRenaming(true)}
+            onClick={() => {
+              setLabel(meal.label)
+              setRenaming(true)
+            }}
           >
             <Icon name="edit" /> Rename
           </button>
@@ -122,10 +126,10 @@ export const MealDialog = ({
           aria-label={`Food idea for ${meal.label}`}
           placeholder="What's cooking?"
           disabled={busy}
-          value={idea}
+          value={idea ?? meal.food_idea}
           onInput={(inputEvent) => setIdea(inputEvent.currentTarget.value)}
           onBlur={() => {
-            if (idea !== meal.food_idea) onIdea(idea)
+            if (idea !== undefined && idea !== meal.food_idea) onIdea(idea)
           }}
         />
       </label>

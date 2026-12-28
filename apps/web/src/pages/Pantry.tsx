@@ -478,7 +478,7 @@ const PantryShown = ({ api }: { api: PantryApi }) => {
                       busy={busy}
                       counting={counting}
                       here={here}
-                      held={heldOf(item, { here, places, kept: grotti !== null })}
+                      held={heldOf(item, { here, places })}
                       hearts={hearts.get(item.id)}
                       onHeart={(hearting) => wanting(item.id, hearting)}
                       onCount={(level, amount, held) => count(item, level, amount, held)}
@@ -936,11 +936,11 @@ const inAll = (item: PantryItem, placeId: string | null | undefined): Held => ({
 
 export const heldOf = (
   item: PantryItem,
-  { here, places, kept }: { here: PantryPlace | undefined; places: readonly PantryPlace[]; kept: boolean },
+  { here, places }: { here: PantryPlace | undefined; places: readonly PantryPlace[] },
 ): readonly Held[] => {
   const [first, ...others] = item.counts
 
-  if (first === undefined) return [inAll(item, kept ? here?.id : undefined)]
+  if (first === undefined) return [inAll(item, here?.id)]
 
   if (here !== undefined) {
     const uncounted = { place_id: here.id, level: null, amount: null, said: '', by_name: null, at: null }

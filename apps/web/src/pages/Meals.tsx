@@ -37,6 +37,7 @@ import { joinFirst, joinLink } from '../joining.ts'
 import { useAction, useLoad } from '../load.ts'
 import { renderMarkdown } from '../markdown.ts'
 import { mealTally } from '../meal-tally.ts'
+import { useTypedOver } from '../typed-over.ts'
 import { useViewer } from '../viewer.tsx'
 
 export type MealsApi = Pick<
@@ -356,7 +357,7 @@ const FoodIdea = ({
   busy: boolean
   onIdea: (id: string, idea: string) => void
 }) => {
-  const [draft, setDraft] = useState(meal.food_idea)
+  const [typed, setTyped] = useTypedOver(meal.food_idea)
 
   if (meal.kind === 'chore') return <span class="form-note">—</span>
 
@@ -368,10 +369,10 @@ const FoodIdea = ({
       placeholder="What's cooking?"
       aria-label={`Food idea for ${meal.label} on ${meal.date}`}
       disabled={busy}
-      value={draft}
-      onInput={(inputEvent) => setDraft(inputEvent.currentTarget.value)}
+      value={typed ?? meal.food_idea}
+      onInput={(inputEvent) => setTyped(inputEvent.currentTarget.value)}
       onBlur={() => {
-        if (draft !== meal.food_idea) onIdea(meal.id, draft)
+        if (typed !== undefined && typed !== meal.food_idea) onIdea(meal.id, typed)
       }}
     />
   )
@@ -425,8 +426,6 @@ const ToTheShopping = ({ eventId }: { eventId: string }) =>
     </p>
   ) : null
 
-const PantryNamed = () => (useShowsPantry() ? <a href={pantryPage()}>pantry</a> : <>pantry</>)
-
 const Wanted = ({
   items,
   eventId,
@@ -437,40 +436,49 @@ const Wanted = ({
   eventId: string
   busy: boolean
   onHeart: (itemId: string, hearting: boolean) => void
-}) => (
-  <>
-    {wantedSections.map(({ kind, heading }) => (
-      <section key={kind}>
-        <h2>{heading}</h2>
+}) => {
+  const showsPantry = useShowsPantry()
 
-        {kind === 'breakfast' && (
-          <p class="form-note">A heart says you want it there. The one shopping sees how many.</p>
+  return (
+    <>
+      {wantedSections
+        .map((section) => ({ ...section, things: items.filter(({ kind }) => kind === section.kind) }))
+        .filter(({ things }) => things.length > 0)
+        .map(({ kind, heading, things }, at) => (
+          <section key={kind}>
+            <h2>{heading}</h2>
+
+            {at === 0 && (
+              <p class="form-note">A heart says you want it there. The one shopping sees how many.</p>
+            )}
+
+            <ul class="wanted-list">
+              {things.sort(byWanted).map((item) => (
+                <li key={item.id} class="wanted-row">
+                  <span>{item.name}</span>
+                  <Heart
+                    what={item.name}
+                    hearted={item.hearts.mine}
+                    count={item.hearts.count}
+                    people={item.hearts.people}
+                    busy={busy}
+                    onHeart={(hearting) => onHeart(item.id, hearting)}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+
+      <p class="form-note">
+        Missing something? Ask for it on the <a href={bringPage(eventId)}>bring list</a>
+        {showsPantry && (
+          <>
+            , or tell an admin and it joins the <a href={pantryPage()}>pantry</a>
+          </>
         )}
-
-        <ul class="wanted-list">
-          {items
-            .filter((item) => item.kind === kind)
-            .sort(byWanted)
-            .map((item) => (
-              <li key={item.id} class="wanted-row">
-                <span>{item.name}</span>
-                <Heart
-                  what={item.name}
-                  hearted={item.hearts.mine}
-                  count={item.hearts.count}
-                  people={item.hearts.people}
-                  busy={busy}
-                  onHeart={(hearting) => onHeart(item.id, hearting)}
-                />
-              </li>
-            ))}
-        </ul>
-      </section>
-    ))}
-
-    <p class="form-note">
-      Missing something? Ask for it on the <a href={bringPage(eventId)}>bring list</a>, or tell an admin and
-      it joins the <PantryNamed />.
-    </p>
-  </>
-)
+        .
+      </p>
+    </>
+  )
+}

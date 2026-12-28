@@ -13,7 +13,6 @@ import {
   pantryItemAllergy,
   pantryItemPlace,
   pantryPlace,
-  pantryPurchase,
 } from '../db/schema.ts'
 import { heldCount, totalsOf } from './counts.ts'
 
@@ -49,24 +48,34 @@ const freeName = (tx: Transaction, name: string, except: string, tries = 1): str
 const moveIngredients = (tx: Transaction, from: Item, into: Item) => {
   const lines = tx.select().from(mealIngredient).where(eq(mealIngredient.pantry_item_id, from.id)).all()
 
-  for (const { id, amount } of lines) {
-    const there = amount === null ? null : converted({ amount, unit: from.unit }, into.unit)
+  for (const { id, amount, unit: own_unit } of lines) {
+    const unit = own_unit ?? from.unit
+    const there = amount === null ? null : converted({ amount, unit }, into.unit)
 
     tx.update(mealIngredient)
-      .set(
-        there === undefined
-          ? { pantry_item_id: null, name: from.name, unit: from.unit }
-          : { pantry_item_id: into.id, amount: there },
-      )
+      .set({ pantry_item_id: into.id, ...(there === undefined ? { unit } : { amount: there, unit: null }) })
       .where(eq(mealIngredient.id, id))
       .run()
   }
 }
 
+export const describeItem = (
+  tx: Transaction,
+  item: Item,
+  { kind, unit = item.unit }: { kind?: Item['kind'] | undefined; unit?: string | undefined },
+) => {
+  moveIngredients(tx, item, { ...item, unit })
+
+  tx.update(pantryItem)
+    .set({ kind, unit, unchecked: false, ...(item.counts.length === 0 ? {} : totalsOf(item.counts, unit)) })
+    .where(eq(pantryItem.id, item.id))
+    .run()
+}
+
 const moveWhatPointsAt = (tx: Transaction, from: Item, into: Item) => {
   moveIngredients(tx, from, into)
 
-  for (const table of [pantryHeart, pantryItemAllergy, pantryPurchase] as const) {
+  for (const table of [pantryHeart, pantryItemAllergy] as const) {
     const rows = tx.select().from(table).where(eq(table.item_id, from.id)).all()
 
     for (const row of rows) {

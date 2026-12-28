@@ -75,7 +75,6 @@ const thing = (over: Partial<EventPantryItem> = {}): EventPantryItem => ({
   created_at: '2026-07-01T00:00:00.000Z',
   allergies: [],
   hearts: { count: 14, people: [], mine: true },
-  bought: null,
   ...over,
 })
 
@@ -88,21 +87,6 @@ const ITEMS: EventPantryItem[] = [
     stock_level: 'plenty',
     hearts: { count: 2, people: [], mine: false },
   }),
-  thing({
-    id: 'p-3',
-    name: 'Candles, tea lights',
-    kind: 'household',
-    places: [],
-    hearts: { count: 5, people: [], mine: false },
-    bought: { by: 'a-2', by_name: 'Bo', at: '2026-07-30T09:00:00.000Z' },
-  }),
-  thing({
-    id: 'p-4',
-    name: 'Lentils, red',
-    kind: 'staple',
-    places: [{ place_id: 'pl-2', name: 'Hallway', spot: 'bucket' }],
-    hearts: { count: 0, people: [], mine: false },
-  }),
 ]
 
 const line = (over: Partial<MealIngredient> = {}): MealIngredient => ({
@@ -111,9 +95,9 @@ const line = (over: Partial<MealIngredient> = {}): MealIngredient => ({
   name: 'Lentils, red',
   unit: 'kg',
   amount: 1,
-  bought: null,
   pantry: {
     unchecked: false,
+    unit: 'kg',
     places: [{ place_id: 'pl-2', name: 'Hallway', spot: 'bucket' }],
     stock_level: null,
     stock_amount: null,
@@ -170,6 +154,56 @@ const TWENTY = Array.from({ length: 20 }, (_, at) =>
   }),
 )
 
+const wanted = (over: Partial<ShoppingItem> = {}): ShoppingItem => ({
+  id: 'g-1',
+  name: 'Oatmeal',
+  pantry_item_id: 'p-1',
+  reasons: [
+    { kind: 'need', label: 'Sat 1 Dinner: Soup', amount: 3, unit: 'kg', by_name: null },
+    { kind: 'added', label: null, amount: null, unit: 'pcs', by_name: 'Kim' },
+  ],
+  needed: [{ amount: 3, unit: 'kg' }],
+  to_buy: [{ amount: 2, unit: 'kg' }],
+  bought: [],
+  enough: false,
+  kept: false,
+  ticked: null,
+  ...over,
+})
+
+const CARTED_SALT = wanted({
+  id: 'g-3',
+  name: 'Salt',
+  ticked: { by_name: 'Kim', at: '2026-07-31T10:00:00.000Z' },
+})
+const CARTED_SAFFRON = wanted({
+  id: 'g-4',
+  name: 'Saffron',
+  pantry_item_id: null,
+  to_buy: [],
+  needed: [{ amount: 1, unit: 'pkt' }],
+  ticked: { by_name: 'Ada', at: '2026-07-31T10:05:00.000Z' },
+})
+const CARTED = [CARTED_SALT, CARTED_SAFFRON]
+const PUT_AWAY = { by_name: 'Kim', at: '2026-07-31T10:07:00.000Z' }
+const SALT_THERE = { ...CARTED_SALT, kept: true, put_away: PUT_AWAY }
+const SAFFRON_THERE = { ...CARTED_SAFFRON, kept: true, put_away: PUT_AWAY }
+
+const listed = (over: Partial<ShoppingList> = {}): ShoppingList => ({
+  name: 'Summer shopping',
+  url: 'https://grotti.example.org/lists/l-1',
+  read_at: '2026-07-31T10:10:00.000Z',
+  trouble: null,
+  gone: false,
+  seen: 41,
+  items: [
+    wanted(),
+    wanted({ id: 'g-2', name: 'Rice', pantry_item_id: 'p-2', enough: true, to_buy: [] }),
+    ...CARTED,
+  ],
+  ...over,
+})
+
 const stub = (
   over: Partial<ShoppingApi> = {},
   items: EventPantryItem[] = ITEMS,
@@ -189,19 +223,21 @@ const stub = (
       },
       entries,
     }),
-  getShoppingList: () => Promise.resolve({ list: null, buying_for: null }),
+  getShoppingList: () => Promise.resolve({ list: listed(), buying_for: null }),
   getPantryPlaces: () => Promise.resolve({ places: PLACES }),
   setBuyingFor: () => Promise.reject(new Error('setBuyingFor is not stubbed here')),
   tickShoppingItem: () => Promise.reject(new Error('tickShoppingItem is not stubbed here')),
   untickShoppingItem: () => Promise.reject(new Error('untickShoppingItem is not stubbed here')),
   clearShopping: () => Promise.reject(new Error('clearShopping is not stubbed here')),
   putShoppingAway: () => Promise.reject(new Error('putShoppingAway is not stubbed here')),
-  markPantryBought: () => Promise.reject(new Error('markPantryBought is not stubbed here')),
-  unmarkPantryBought: () => Promise.reject(new Error('unmarkPantryBought is not stubbed here')),
-  markIngredientBought: () => Promise.reject(new Error('markIngredientBought is not stubbed here')),
-  unmarkIngredientBought: () => Promise.reject(new Error('unmarkIngredientBought is not stubbed here')),
   ...over,
 })
+
+const withList = (list: Partial<ShoppingList> = {}, over: Partial<ShoppingApi> = {}) =>
+  stub({ getShoppingList: () => Promise.resolve({ list: listed(list), buying_for: null }), ...over })
+
+const buyingFor = (buying_for: number, over: Partial<ShoppingApi> = {}) =>
+  stub({ getShoppingList: () => Promise.resolve({ list: listed(), buying_for }), ...over })
 
 const renderPage = (
   api: ShoppingApi,
@@ -221,282 +257,10 @@ const renderPage = (
     </ViewerProvider>,
   )
 
-describe('the shopping list on a phone', () => {
-  it('scales what a sitting asks for to the people there that day', async () => {
-    onAPhone()
-    renderPage(stub())
-
-    expect(await screen.findByText('Lentils, red')).toBeTruthy()
-    expect(screen.getByText('2 kg')).toBeTruthy()
-    expect(screen.getByText('Sat 1 Dinner 2 kg · Ada')).toBeTruthy()
-  })
-
-  it('lists what is hearted with how many want it, what is in the house and where', async () => {
-    onAPhone()
-    renderPage(stub())
-
-    expect(await screen.findByText('Oatmeal')).toBeTruthy()
-    expect(screen.getByText('not counted · Hallway left white box')).toBeTruthy()
-    expect(screen.getByText('14 want it')).toBeTruthy()
-  })
-
-  it('folds away what there is enough of, and unfolds it when asked', async () => {
-    onAPhone()
-    renderPage(stub())
-
-    await screen.findByText('Oatmeal')
-    expect(screen.queryByText('Rice')).toBeNull()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Show the 1 thing there is enough of' }))
-
-    expect(screen.getByText('Rice')).toBeTruthy()
-  })
-
-  it('keeps the bought ones apart, with who bought them', async () => {
-    onAPhone()
-    renderPage(stub())
-
-    await screen.findByText('Oatmeal')
-
-    expect(screen.getByRole('heading', { name: 'Bought' })).toBeTruthy()
-    expect(screen.getByText(/^Bo · /)).toBeTruthy()
-  })
-
-  it('ticks a pantry thing off in the shop', async () => {
-    onAPhone()
-    const markPantryBought = vi.fn<ShoppingApi['markPantryBought']>(() => Promise.resolve(undefined))
-    renderPage(stub({ markPantryBought }))
-
-    fireEvent.click(await screen.findByLabelText('Bought Oatmeal'))
-
-    await waitFor(() => expect(markPantryBought).toHaveBeenCalledWith('e-1', 'p-1'))
-  })
-
-  it('unticks one, which puts it back on the list', async () => {
-    onAPhone()
-    const unmarkPantryBought = vi.fn<ShoppingApi['unmarkPantryBought']>(() => Promise.resolve(undefined))
-    renderPage(stub({ unmarkPantryBought }))
-
-    fireEvent.click(await screen.findByLabelText('Bought Candles, tea lights'))
-
-    await waitFor(() => expect(unmarkPantryBought).toHaveBeenCalledWith('e-1', 'p-3'))
-  })
-})
-
-describe('what the pantry itself asked for', () => {
-  const ASKED = { by: 'a-9', by_name: 'Cleo', at: '2026-09-17T08:00:00.000Z' }
-
-  it('lists a thing nobody hearted and nobody cooks with, saying who asked', async () => {
-    onAPhone()
-    renderPage(
-      stub(
-        {},
-        [
-          thing({
-            id: 'p-5',
-            name: 'Rice, long',
-            hearts: { count: 0, people: [], mine: false },
-            need_more: ASKED,
-          }),
-        ],
-        [],
-      ),
-    )
-
-    expect(await screen.findByText('Rice, long')).toBeTruthy()
-    expect(screen.getByText('the pantry says: need more')).toBeTruthy()
-  })
-
-  it('keeps a plentiful thing on the list rather than folding it away', async () => {
-    onAPhone()
-    renderPage(
-      stub(
-        {},
-        [
-          thing({
-            id: 'p-5',
-            name: 'Rice, long',
-            stock_level: 'plenty',
-            hearts: { count: 0, people: [], mine: false },
-            need_more: ASKED,
-          }),
-        ],
-        [],
-      ),
-    )
-
-    expect(await screen.findByText('Rice, long')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: /there is enough of/u })).toBeNull()
-  })
-
-  it('folds the same plentiful thing away once nobody is asking', async () => {
-    onAPhone()
-    renderPage(
-      stub(
-        {},
-        [
-          thing({
-            id: 'p-5',
-            name: 'Rice, long',
-            stock_level: 'plenty',
-            hearts: { count: 1, people: [], mine: false },
-          }),
-        ],
-        [],
-      ),
-    )
-
-    expect(await screen.findByRole('button', { name: 'Show the 1 thing there is enough of' })).toBeTruthy()
-    expect(screen.queryByText('Rice, long')).toBeNull()
-  })
-
-  it('answers the ask by ticking it bought, which is the route that clears it', async () => {
-    onAPhone()
-    const markPantryBought = vi.fn<ShoppingApi['markPantryBought']>(() => Promise.resolve(undefined))
-    renderPage(
-      stub(
-        { markPantryBought },
-        [
-          thing({
-            id: 'p-5',
-            name: 'Rice, long',
-            hearts: { count: 0, people: [], mine: false },
-            need_more: ASKED,
-          }),
-        ],
-        [],
-      ),
-    )
-
-    fireEvent.click(await screen.findByLabelText('Bought Rice, long'))
-
-    await waitFor(() => expect(markPantryBought).toHaveBeenCalledWith('e-1', 'p-5'))
-  })
-})
-
-describe('what a cook asked for that the pantry does not stock', () => {
-  const special = [
-    aMeal({
-      ingredients: [
-        line({ id: 'i-2', pantry_item_id: null, name: 'Saffron', unit: 'pcs', amount: 1, pantry: null }),
-      ],
-    }),
-    aMeal({
-      id: 'm-2',
-      date: '2026-08-02',
-      label: 'Lunch',
-      ingredients: [
-        line({ id: 'i-3', pantry_item_id: null, name: 'saffron', unit: 'pcs', amount: 1, pantry: null }),
-      ],
-    }),
-  ]
-
-  it('lists it apart from the pantry, as the cook wrote it', async () => {
-    onAPhone()
-    renderPage(stub({}, ITEMS, special))
-
-    expect(await screen.findByRole('heading', { name: 'Special for a meal' })).toBeTruthy()
-    expect(screen.getByText('Saffron')).toBeTruthy()
-  })
-
-  it('ticks every line of the group off at once', async () => {
-    onAPhone()
-    const markIngredientBought = vi.fn<ShoppingApi['markIngredientBought']>(() => Promise.resolve(undefined))
-    renderPage(stub({ markIngredientBought }, ITEMS, special))
-
-    fireEvent.click(await screen.findByLabelText('Bought Saffron'))
-
-    await waitFor(() => expect(markIngredientBought).toHaveBeenCalledTimes(2))
-    expect(markIngredientBought.mock.calls).toEqual([['i-2'], ['i-3']])
-  })
-})
-
-describe('buying for a number of your own', () => {
-  it('replaces the headcount for every sitting', async () => {
-    onAPhone()
-    renderPage(stub())
-
-    expect(await screen.findByText('2 kg')).toBeTruthy()
-
-    fireEvent.input(screen.getByLabelText('Buying for how many people'), { target: { value: '40' } })
-
-    expect(screen.getByText('4 kg')).toBeTruthy()
-  })
-
-  it('says how many have a place and how many are there each day', async () => {
-    onAPhone()
-    renderPage(stub())
-
-    expect(await screen.findByText(/20 have a place; 20 here on Saturday 1\./)).toBeTruthy()
-  })
-})
-
-describe('the shopping list on a wide screen', () => {
-  it('lays the same list out as a table, with what is needed beside what to buy', async () => {
-    onADesktop()
-    renderPage(stub())
-
-    expect(await screen.findByRole('rowheader', { name: 'Lentils, red' })).toBeTruthy()
-    expect(screen.getAllByRole('columnheader', { name: 'Buy' }).length).toBeGreaterThan(0)
-    expect(screen.getAllByRole('cell', { name: '2 kg' })).toHaveLength(2)
-  })
-
-  it.each([
-    ['in the asked-for cell of the table', onADesktop],
-    ['on the row on a phone', onAPhone],
-  ])('warns %s when somebody coming cannot eat the thing', async (_where, on) => {
-    on()
-    renderPage(
-      stub(
-        {},
-        [thing({ id: 'p-4', name: 'Lentils, red', allergies: [{ id: 'al-1', label: 'Lentils' }] })],
-        [aMeal()],
-        [staying({ allergy_item_ids: ['al-1'] }), staying({ id: 'at-2', account_id: 'a-2' })],
-      ),
-    )
-
-    expect(await screen.findByText('1 cannot eat this')).toBeTruthy()
-  })
-
-  it('says nothing in that cell about a thing nobody is tagged against', async () => {
-    onADesktop()
-    renderPage(stub({}, ITEMS, [aMeal()], [staying({ allergy_item_ids: ['al-1'] })]))
-
-    await screen.findByRole('rowheader', { name: 'Lentils, red' })
-
-    expect(screen.queryByText(/cannot eat this/)).toBeNull()
-  })
-
-  it('has no table on a phone', async () => {
-    onAPhone()
-    renderPage(stub())
-
-    await screen.findByText('Oatmeal')
-
-    expect(screen.queryAllByRole('columnheader', { name: 'Buy' })).toEqual([])
-  })
-})
-
-describe('the list as text', () => {
-  it('carries the amounts', async () => {
-    const writeText = vi.fn(() => Promise.resolve())
-    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
-    onAPhone()
-    renderPage(stub())
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Copy as text' }))
-
-    expect(writeText).toHaveBeenCalledWith(
-      '- Lentils, red · 2 kg · Sat 1 Dinner 2 kg · Ada · Hallway bucket\n' +
-        '- Oatmeal · 14 want it · Hallway left white box',
-    )
-  })
-})
-
 describe('with nothing to shop for', () => {
   it('says what fills the list', async () => {
     onAPhone()
-    renderPage(stub({}, [], []))
+    renderPage(withList({ items: [] }))
 
     expect(await screen.findByText(/Nothing is waiting to be bought/)).toBeTruthy()
   })
@@ -509,21 +273,27 @@ describe('with nothing to shop for', () => {
   })
 })
 
-describe('keeping the number of people', () => {
+describe('the number of people to buy for', () => {
   const said = () => screen.findByLabelText('Buying for how many people')
+
+  it('says how many have a place and how many are there each day', async () => {
+    onAPhone()
+    renderPage(stub())
+
+    expect(await screen.findByText(/20 have a place; 20 here on Saturday 1\./)).toBeTruthy()
+  })
 
   it('starts from what was saved', async () => {
     onAPhone()
-    renderPage(stub({ getShoppingList: () => Promise.resolve({ list: null, buying_for: 40 }) }))
+    renderPage(buyingFor(40))
 
     expect(await said()).toHaveProperty('value', '40')
-    expect(screen.getByText('4 kg')).toBeTruthy()
   })
 
   it('saves when the field is left, not on every key', async () => {
     onAPhone()
     const setBuyingFor = vi.fn<ShoppingApi['setBuyingFor']>(() =>
-      Promise.resolve({ list: null, buying_for: 40 }),
+      Promise.resolve({ list: listed(), buying_for: 40 }),
     )
     renderPage(stub({ setBuyingFor }))
 
@@ -540,9 +310,9 @@ describe('keeping the number of people', () => {
   it('takes the number away when the field is emptied', async () => {
     onAPhone()
     const setBuyingFor = vi.fn<ShoppingApi['setBuyingFor']>(() =>
-      Promise.resolve({ list: null, buying_for: null }),
+      Promise.resolve({ list: listed(), buying_for: null }),
     )
-    renderPage(stub({ setBuyingFor, getShoppingList: () => Promise.resolve({ list: null, buying_for: 40 }) }))
+    renderPage(buyingFor(40, { setBuyingFor }))
 
     const field = await said()
     fireEvent.input(field, { target: { value: '' } })
@@ -554,7 +324,7 @@ describe('keeping the number of people', () => {
   it('saves neither what it already is nor what is no number of people', async () => {
     onAPhone()
     const setBuyingFor = vi.fn<ShoppingApi['setBuyingFor']>()
-    renderPage(stub({ setBuyingFor, getShoppingList: () => Promise.resolve({ list: null, buying_for: 40 }) }))
+    renderPage(buyingFor(40, { setBuyingFor }))
 
     const field = await said()
     for (const typed of ['40', '0', '1001']) {
@@ -569,7 +339,7 @@ describe('keeping the number of people', () => {
   it('does not take what a browser cannot read as a number for an emptied field', async () => {
     onAPhone()
     const setBuyingFor = vi.fn<ShoppingApi['setBuyingFor']>()
-    renderPage(stub({ setBuyingFor, getShoppingList: () => Promise.resolve({ list: null, buying_for: 40 }) }))
+    renderPage(buyingFor(40, { setBuyingFor }))
 
     const field = await said()
     Object.defineProperty(field, 'validity', { value: { badInput: true } })
@@ -581,93 +351,65 @@ describe('keeping the number of people', () => {
   })
 })
 
+const watched = () => ({
+  getEventPantry: vi.fn<ShoppingApi['getEventPantry']>(),
+  getMeals: vi.fn<ShoppingApi['getMeals']>(),
+  getMembers: vi.fn<ShoppingApi['getMembers']>(),
+  getPantryPlaces: vi.fn<ShoppingApi['getPantryPlaces']>(),
+})
+
 describe('while the pantry is hidden', () => {
   it('says that Grotti is not connected, and loads nothing', () => {
-    const getEventPantry = vi.fn<ShoppingApi['getEventPantry']>()
-    const getShoppingList = vi.fn<ShoppingApi['getShoppingList']>()
-    renderPage(stub({ getEventPantry, getShoppingList }), BURN, MEMBER, false)
+    const loads = { ...watched(), getShoppingList: vi.fn<ShoppingApi['getShoppingList']>() }
+    renderPage(stub(loads), BURN, MEMBER, false)
 
     expect(screen.getByText(/come from Grotti, which is not connected yet/)).toBeTruthy()
-    expect(getEventPantry).not.toHaveBeenCalled()
-    expect(getShoppingList).not.toHaveBeenCalled()
+    for (const load of Object.values(loads)) expect(load).not.toHaveBeenCalled()
   })
 })
 
 describe('a burn without a list in Grotti', () => {
-  it('tells an admin where to choose one, below nothing else than the list as it was', async () => {
-    onAPhone()
-    renderPage(stub(), BURN, ADMIN)
+  const none: Pick<ShoppingApi, 'getShoppingList'> = {
+    getShoppingList: () => Promise.resolve({ list: null, buying_for: 40 }),
+  }
+
+  it('tells an admin where to choose one', async () => {
+    renderPage(stub(none), BURN, ADMIN)
 
     const link = await screen.findByRole('link', { name: 'Choose one under Organise → Grotti' })
 
     expect(link.getAttribute('href')).toBe('/admin/grotti')
-    expect(screen.getByRole('heading', { name: 'From the pantry' })).toBeTruthy()
+    expect(link.closest('p')?.textContent).toBe(
+      'This burn has no shopping list in Grotti yet. Choose one under Organise → Grotti.',
+    )
   })
 
-  it('leaves a member alone with that', async () => {
-    onAPhone()
-    renderPage(stub())
+  it('tells somebody else who can', async () => {
+    renderPage(stub(none))
 
-    expect(await screen.findByRole('heading', { name: 'From the pantry' })).toBeTruthy()
-    expect(screen.queryByText(/no shopping list in Grotti/)).toBeNull()
+    const said = await screen.findByText(/no shopping list in Grotti yet/)
+
+    expect(said.textContent).toBe(
+      'This burn has no shopping list in Grotti yet. An organiser can choose one.',
+    )
+    expect(screen.queryByRole('link', { name: /Choose one/ })).toBeNull()
+  })
+
+  it('shows and loads nothing else', async () => {
+    const loads = watched()
+    renderPage(stub({ ...none, ...loads }), BURN, ADMIN)
+
+    await screen.findByText(/no shopping list in Grotti yet/)
+
+    expect(screen.queryByLabelText('Buying for how many people')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Copy as text' })).toBeNull()
+    expect(screen.queryByText(/have a place/)).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'To buy' })).toBeNull()
+    for (const load of Object.values(loads)) expect(load).not.toHaveBeenCalled()
   })
 })
 
 describe('a list kept in Grotti', () => {
-  const wanted = (over: Partial<ShoppingItem> = {}): ShoppingItem => ({
-    id: 'g-1',
-    name: 'Oatmeal',
-    pantry_item_id: 'p-1',
-    reasons: [
-      { kind: 'need', label: 'Sat 1 Dinner: Soup', amount: 3, unit: 'kg', by_name: null },
-      { kind: 'added', label: null, amount: null, unit: 'pcs', by_name: 'Kim' },
-    ],
-    needed: [{ amount: 3, unit: 'kg' }],
-    to_buy: [{ amount: 2, unit: 'kg' }],
-    bought: [],
-    enough: false,
-    kept: false,
-    ticked: null,
-    ...over,
-  })
-
-  const CARTED_SALT = wanted({
-    id: 'g-3',
-    name: 'Salt',
-    ticked: { by_name: 'Kim', at: '2026-07-31T10:00:00.000Z' },
-  })
-  const CARTED_SAFFRON = wanted({
-    id: 'g-4',
-    name: 'Saffron',
-    pantry_item_id: null,
-    to_buy: [],
-    needed: [{ amount: 1, unit: 'pkt' }],
-    ticked: { by_name: 'Ada', at: '2026-07-31T10:05:00.000Z' },
-  })
-  const CARTED = [CARTED_SALT, CARTED_SAFFRON]
-  const PUT_AWAY = { by_name: 'Kim', at: '2026-07-31T10:07:00.000Z' }
-  const SALT_THERE = { ...CARTED_SALT, kept: true, put_away: PUT_AWAY }
-  const SAFFRON_THERE = { ...CARTED_SAFFRON, kept: true, put_away: PUT_AWAY }
-
-  const listed = (over: Partial<ShoppingList> = {}): ShoppingList => ({
-    name: 'Summer shopping',
-    url: 'https://grotti.example.org/lists/l-1',
-    read_at: '2026-07-31T10:10:00.000Z',
-    trouble: null,
-    gone: false,
-    seen: 41,
-    items: [
-      wanted(),
-      wanted({ id: 'g-2', name: 'Rice', pantry_item_id: 'p-2', enough: true, to_buy: [] }),
-      ...CARTED,
-    ],
-    ticked_before: [],
-    ...over,
-  })
-
-  const withList = (list: Partial<ShoppingList> = {}, over: Partial<ShoppingApi> = {}) =>
-    stub({ getShoppingList: () => Promise.resolve({ list: listed(list), buying_for: null }), ...over })
-
   it('is what the page shows, with its name and a link to it', async () => {
     onAPhone()
     renderPage(withList())
@@ -676,8 +418,10 @@ describe('a list kept in Grotti', () => {
     expect(screen.getByRole('link', { name: 'Open in Grotti' }).getAttribute('href')).toBe(
       'https://grotti.example.org/lists/l-1',
     )
-    expect(screen.queryByRole('heading', { name: 'From the pantry' })).toBeNull()
     expect(screen.queryByText(/This is how it was/)).toBeNull()
+    expect(screen.queryByText(/no shopping list in Grotti/)).toBeNull()
+    expect(screen.queryAllByRole('columnheader')).toEqual([])
+    expect(screen.queryByText(/cannot eat this/)).toBeNull()
   })
 
   it('says what to buy, what is needed, what is at home, where, and why', async () => {
@@ -1168,13 +912,6 @@ describe('a list kept in Grotti', () => {
     expect(screen.getByRole('button', { name: 'Clear without counting' })).toHaveProperty('disabled', true)
   })
 
-  it('names what was ticked off before', async () => {
-    onAPhone()
-    renderPage(withList({ ticked_before: ['Candles', 'Coffee'] }))
-
-    expect(await screen.findByText(/before this burn had a list in Grotti.*: Candles, Coffee\./)).toBeTruthy()
-  })
-
   it('copies what is still to buy', async () => {
     const writeText = vi.fn(() => Promise.resolve())
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
@@ -1199,22 +936,6 @@ describe('a list kept in Grotti', () => {
     })
 
     expect(await screen.findByText('New from Grotti: allergies are not checked')).toBeTruthy()
-  })
-
-  it.each([
-    ['on a phone', onAPhone],
-    ['on a wide screen', onADesktop],
-  ])('says so %s for a burn without a list in Grotti too, and only where it is so', async (_where, on) => {
-    on()
-    const rice = thing({
-      id: 'p-9',
-      name: 'Rice',
-      need_more: { by: null, by_name: null, at: '2026-07-01T00:00:00.000Z' },
-    })
-    renderPage(stub({}, [thing({ unchecked: true }), rice], [aMeal()], []))
-
-    expect(await screen.findAllByText('New from Grotti: allergies are not checked')).toHaveLength(1)
-    expect(screen.getByText('Rice')).toBeTruthy()
   })
 
   it('warns on a phone too about who cannot eat a thing', async () => {

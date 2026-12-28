@@ -183,7 +183,7 @@ describe('signing out', () => {
 
 describe('what an earlier version kept', () => {
   it('is dropped when it was read from the API, and nothing else is', () => {
-    expect(isOutdated('sage-burner-api-v1')).toBe(true)
+    expect(['sage-burner-api-v1', 'sage-burner-api-v2'].filter(isOutdated)).toHaveLength(2)
     expect([API_CACHE, SHELL_CACHE, 'another-app-v1'].filter(isOutdated)).toEqual([])
   })
 })

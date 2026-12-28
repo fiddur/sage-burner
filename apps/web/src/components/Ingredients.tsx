@@ -20,6 +20,7 @@ import {
 import { useState } from 'preact/hooks'
 
 import { useShowsPantry } from '../installation.tsx'
+import { useTypedOver } from '../typed-over.ts'
 import { IconButton } from './IconButton.tsx'
 import { PantryNote } from './PantryNote.tsx'
 import { NAMELESS } from './PersonBadge.tsx'
@@ -132,10 +133,12 @@ const Serves = ({
   busy: boolean
   onServes: (serves: number) => void
 }) => {
-  const [draft, setDraft] = useState(String(meal.serves))
+  const [typed, setTyped] = useTypedOver(String(meal.serves))
 
   const save = () => {
-    const serves = Number(draft)
+    if (typed === undefined) return
+
+    const serves = Number(typed)
     if (Number.isInteger(serves) && serves >= 1 && serves !== meal.serves) onServes(serves)
   }
 
@@ -149,8 +152,8 @@ const Serves = ({
         inputMode="numeric"
         aria-label={`How many ${meal.label} feeds`}
         disabled={busy}
-        value={draft}
-        onInput={(typing) => setDraft(typing.currentTarget.value)}
+        value={typed ?? String(meal.serves)}
+        onInput={(typing) => setTyped(typing.currentTarget.value)}
         onBlur={save}
         onKeyDown={(press) => {
           if (press.key === 'Enter') press.currentTarget.blur()
@@ -184,10 +187,12 @@ const Row = ({
   onAmount: (id: string, amount: number | null) => void
   onRemove: (id: string) => void
 }) => {
-  const [draft, setDraft] = useState(shown(line.amount))
+  const [typed, setTyped] = useTypedOver(`${shown(line.amount)} ${line.unit}`)
 
   const save = () => {
-    const amount = amountOf(draft)
+    if (typed === undefined) return
+
+    const amount = amountOf(typed)
     if (amount !== undefined && amount !== line.amount) onAmount(line.id, amount)
   }
 
@@ -201,9 +206,7 @@ const Row = ({
           </span>{' '}
           <PantryNote what={line.name} note={note} />
         </span>
-        {counted && line.pantry !== null && (
-          <span class="form-note">{standing({ ...line.pantry, unit: line.unit })}</span>
-        )}
+        {counted && line.pantry !== null && <span class="form-note">{standing(line.pantry)}</span>}
         {line.pantry?.unchecked === true && <Unchecked />}
         {line.pantry !== null && heads !== null && line.pantry.allergies.length > 0 && (
           <Warning
@@ -222,8 +225,8 @@ const Row = ({
         class="ingredient-amount"
         aria-label={`Amount of ${line.name}`}
         disabled={busy}
-        value={draft}
-        onInput={(typing) => setDraft(typing.currentTarget.value)}
+        value={typed ?? shown(line.amount)}
+        onInput={(typing) => setTyped(typing.currentTarget.value)}
         onBlur={save}
         onKeyDown={(press) => {
           if (press.key === 'Enter') press.currentTarget.blur()
@@ -394,7 +397,7 @@ const AddIngredient = ({
             onClick={() => take(matches.length)}
           >
             <span>Use “{looking.trim()}” as written</span>
-            <span class="form-note">A special buy, listed apart from the pantry</span>
+            <span class="form-note">A special buy, not in the pantry</span>
           </button>
         </div>
       )}

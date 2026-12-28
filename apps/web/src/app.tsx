@@ -38,7 +38,6 @@ import { AdminEvents } from './pages/AdminEvents.tsx'
 import { AdminGrotti } from './pages/AdminGrotti.tsx'
 import { AdminInvites } from './pages/AdminInvites.tsx'
 import { AdminNotificationLog } from './pages/AdminNotificationLog.tsx'
-import { AdminPantryPlaces } from './pages/AdminPantryPlaces.tsx'
 import { AdminQuestions } from './pages/AdminQuestions.tsx'
 import { AdminRoster } from './pages/AdminRoster.tsx'
 import { AdminSettings } from './pages/AdminSettings.tsx'
@@ -215,8 +214,6 @@ export type RoutesApi = Pick<
   | 'putShoppingAway'
   | 'heartPantryItem'
   | 'unheartPantryItem'
-  | 'markPantryBought'
-  | 'unmarkPantryBought'
   | 'flagPantryNeedMore'
   | 'unflagPantryNeedMore'
   | 'setPantryStock'
@@ -227,10 +224,6 @@ export type RoutesApi = Pick<
   | 'getSpecialBuys'
   | 'adoptSpecialBuy'
   | 'getPantryPlaces'
-  | 'addPantryPlace'
-  | 'updatePantryPlace'
-  | 'deletePantryPlace'
-  | 'reorderPantryPlaces'
   | 'putPantrySpot'
   | 'removePantrySpot'
   | 'getBuildProjects'
@@ -292,8 +285,6 @@ export type RoutesApi = Pick<
   | 'addMealIngredient'
   | 'updateMealIngredient'
   | 'deleteMealIngredient'
-  | 'markIngredientBought'
-  | 'unmarkIngredientBought'
   | 'updateMealIntro'
   | 'getMealSlots'
   | 'addMealSlot'
@@ -348,7 +339,6 @@ export const Routes = ({ api }: { api: RoutesApi }) => {
   const AdminEventsRoute = useMemo(() => () => <AdminEvents api={api} />, [api])
   const AdminAllergiesRoute = useMemo(() => () => <AdminAllergies api={api} />, [api])
   const AdminGrottiRoute = useMemo(() => () => <AdminGrotti api={api} />, [api])
-  const AdminPantryPlacesRoute = useMemo(() => () => <AdminPantryPlaces api={api} />, [api])
   const AdminQuestionsRoute = useMemo(() => () => <AdminQuestions api={api} />, [api])
   const AdminApplicationsRoute = useMemo(() => () => <AdminApplications api={api} />, [api])
   const AdminInvitesRoute = useMemo(() => () => <AdminInvites api={api} />, [api])
@@ -436,7 +426,6 @@ export const Routes = ({ api }: { api: RoutesApi }) => {
       <Route path="/admin/events" component={AdminEventsRoute} />
       <Route path="/admin/allergies" component={AdminAllergiesRoute} />
       <Route path={adminGrottiPage()} component={AdminGrottiRoute} />
-      <Route path="/admin/pantry-places" component={AdminPantryPlacesRoute} />
       <Route path="/admin/questions" component={AdminQuestionsRoute} />
       <Route path="/admin/applications" component={AdminApplicationsRoute} />
       <Route path="/admin/invites" component={AdminInvitesRoute} />

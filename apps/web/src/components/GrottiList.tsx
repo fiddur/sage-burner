@@ -179,13 +179,6 @@ export const GrottiList = ({
           onPutAway={onPutAway}
         />
       )}
-
-      {list.ticked_before.length > 0 && (
-        <p class="form-note">
-          Ticked off here before this burn had a list in Grotti, so not asked for:{' '}
-          {list.ticked_before.join(', ')}.
-        </p>
-      )}
     </>
   )
 }

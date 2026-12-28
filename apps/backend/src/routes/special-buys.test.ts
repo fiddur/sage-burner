@@ -118,7 +118,7 @@ const givenThing = async (name: string, unit: string, over: { withdrawn?: boolea
 
 const givenWritten = async (
   mealId: string,
-  written: { name: string; unit: string; amount?: number | null; bought_at?: string },
+  written: { name: string; unit: string; amount?: number | null },
 ) => {
   const id = randomUUID()
   await db()
@@ -130,7 +130,6 @@ const givenWritten = async (
       name: written.name,
       unit: written.unit,
       amount: written.amount ?? null,
-      bought_at: written.bought_at ?? null,
       created_at: NOW,
     })
 
@@ -316,7 +315,7 @@ describe('what is written on sittings but is not in the pantry', () => {
 })
 
 describe('promoting a special buy to a pantry thing', () => {
-  it('points every line written that way at the thing, keeping the amount and the tick', async () => {
+  it('points every line written that way at the thing, keeping the amount', async () => {
     const { server, bo } = await setUp()
     const friday = await givenSitting({ date: '2026-08-01' })
     const saturday = await givenSitting({ date: '2026-08-02' })
@@ -325,7 +324,6 @@ describe('promoting a special buy to a pantry thing', () => {
       name: ' saffron, 1 g SACHETS ',
       unit: 'pcs',
       amount: 3,
-      bought_at: NOW,
     })
     const thing = await givenThing('Saffron, 1 g sachets', 'pcs')
 
@@ -334,7 +332,7 @@ describe('promoting a special buy to a pantry thing', () => {
     expect(response.statusCode).toBe(200)
     expect(response.json()).toEqual({ adopted: 2 })
     expect(await lineFrom(one)).toMatchObject({ pantry_item_id: thing, name: null, unit: null, amount: 2 })
-    expect(await lineFrom(other)).toMatchObject({ pantry_item_id: thing, amount: 3, bought_at: NOW })
+    expect(await lineFrom(other)).toMatchObject({ pantry_item_id: thing, amount: 3 })
   })
 
   it('leaves a line written in another unit as a special buy', async () => {

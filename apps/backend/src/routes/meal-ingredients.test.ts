@@ -18,10 +18,12 @@ import {
   attendance,
   event,
   meal,
+  mealIngredient,
   mealSlot,
   pantryItem,
   pantryItemAllergy,
   pantryItemPlace,
+  pantryPlace,
 } from '../db/schema.ts'
 import { sendGuarded } from '../if-match.testing.ts'
 
@@ -59,6 +61,7 @@ const client = () => {
 const build = async () => {
   handle = createDb({ url: ':memory:' })
   runMigrations(handle)
+  await handle.db.insert(pantryPlace).values({ id: HALLWAY, name: 'Hallway', order: 0 })
   app = await createApp({
     db: handle.db,
     config: createConfig({ LOG_LEVEL: 'silent', SESSION_SECRET: SECRET }),
@@ -221,7 +224,6 @@ describe('the ingredients of a sitting', () => {
         name: 'Lentils, red',
         unit: 'kg',
         amount: 1,
-        bought: null,
         pantry: { places: [{ place_id: HALLWAY, name: 'Hallway', spot: 'bucket' }], stock_level: null },
       },
     ])
@@ -248,6 +250,22 @@ describe('the ingredients of a sitting', () => {
     const response = await add(server, ada.cookie, mealId, { pantry_item_id: rice, amount: 1 })
 
     expect(response.json().meal.ingredients[0].pantry.allergies).toEqual([])
+  })
+
+  it('says a pick in the unit it has kept, and what there is of it in the unit of the pantry', async () => {
+    const { server, ada, mealId } = await setUp()
+    const rice = await givenPantryItem('Rice, basmati')
+    const [line] = (await add(server, ada.cookie, mealId, { pantry_item_id: rice, amount: 3 })).json().meal
+      .ingredients
+    await db().update(mealIngredient).set({ unit: 'pkt' }).where(eq(mealIngredient.id, line.id))
+
+    const response = await send(server, 'PATCH', `/api/meal-ingredients/${line.id}`, ada.cookie, {
+      amount: 4,
+    })
+
+    expect(response.json().meal.ingredients).toMatchObject([
+      { pantry_item_id: rice, name: 'Rice, basmati', unit: 'pkt', amount: 4, pantry: { unit: 'kg' } },
+    ])
   })
 
   it('says whether anybody has looked at what the pick contains', async () => {
@@ -402,45 +420,6 @@ describe('the ingredients of a sitting', () => {
   })
 })
 
-describe('ticking an ingredient off in the shop', () => {
-  it('records who bought it and when, and keeps the first tick', async () => {
-    const { server, ada, mealId } = await setUp()
-    const bea = await givenAttending('Bea')
-    const added = (await add(server, ada.cookie, mealId, { name: 'Saffron', unit: 'pcs' })).json()
-    const lineId = added.meal.ingredients[0].id
-
-    expect((await send(server, 'PUT', `/api/meal-ingredients/${lineId}/bought`, ada.cookie)).statusCode).toBe(
-      204,
-    )
-    await send(server, 'PUT', `/api/meal-ingredients/${lineId}/bought`, bea.cookie)
-
-    const { ingredients } = await sittingFrom(server, ada.cookie, mealId)
-
-    expect(ingredients[0]?.bought).toEqual({ by: ada.id, by_name: 'Ada', at: NOW })
-  })
-
-  it('unticks one', async () => {
-    const { server, ada, mealId } = await setUp()
-    const added = (await add(server, ada.cookie, mealId, { name: 'Saffron', unit: 'pcs' })).json()
-    const lineId = added.meal.ingredients[0].id
-    await send(server, 'PUT', `/api/meal-ingredients/${lineId}/bought`, ada.cookie)
-
-    expect(
-      (await send(server, 'DELETE', `/api/meal-ingredients/${lineId}/bought`, ada.cookie)).statusCode,
-    ).toBe(204)
-    expect((await sittingFrom(server, ada.cookie, mealId)).ingredients[0]?.bought).toBeNull()
-  })
-
-  it('leaves the plan alone: a tick is shopping, not a change to the sitting', async () => {
-    const { server, ada, mealId } = await setUp()
-    const added = (await add(server, ada.cookie, mealId, { name: 'Saffron', unit: 'pcs' })).json()
-
-    await send(server, 'PUT', `/api/meal-ingredients/${added.meal.ingredients[0].id}/bought`, ada.cookie)
-
-    expect(await entriesOn(server, ada.cookie, mealId)).toEqual([['edited', 'changed what it needs']])
-  })
-})
-
 describe('what the sitting’s card says about it', () => {
   it('says the plan moved, once, however many lines are written', async () => {
     const { server, ada, mealId } = await setUp()
@@ -506,12 +485,6 @@ describe('who may write the ingredients', () => {
       (await send(server, 'PATCH', `/api/meal-ingredients/${lineId}`, ada.cookie, { amount: 1 })).statusCode,
     ).toBe(404)
     expect((await send(server, 'DELETE', `/api/meal-ingredients/${lineId}`, ada.cookie)).statusCode).toBe(404)
-    expect((await send(server, 'PUT', `/api/meal-ingredients/${lineId}/bought`, ada.cookie)).statusCode).toBe(
-      404,
-    )
-    expect(
-      (await send(server, 'DELETE', `/api/meal-ingredients/${lineId}/bought`, ada.cookie)).statusCode,
-    ).toBe(404)
   })
 
   it('is a 404 for a line nobody wrote', async () => {
@@ -565,10 +538,11 @@ describe('what the table itself refuses, which no route has to be trusted for', 
     expect(insert(row(mealId, { amount: 1 }))).toThrow()
   })
 
-  it('refuses a unit on a pick, which inherits the pantry’s', async () => {
+  it('takes a unit on a pick that has kept its own, but not one of only spaces', async () => {
     const { mealId, itemId } = await ground()
 
-    expect(insert(row(mealId, { pantry_item_id: itemId, unit: 'pkt' }))).toThrow()
+    expect(insert(row(mealId, { pantry_item_id: itemId, unit: 'pkt' }))).not.toThrow()
+    expect(insert(row(mealId, { pantry_item_id: itemId, unit: ' ' }))).toThrow()
   })
 
   it('refuses a special buy with no unit, or a name or unit of only spaces', async () => {

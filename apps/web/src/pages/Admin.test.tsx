@@ -7,7 +7,6 @@ import type { Viewer } from '../viewer.tsx'
 import type { AdminApi } from './Admin.tsx'
 
 import { apiError } from '../api/client.ts'
-import { InstallationProvider } from '../installation.tsx'
 import { ViewerProvider } from '../viewer.tsx'
 import { Admin } from './Admin.tsx'
 
@@ -49,24 +48,10 @@ const livingRoster = (accounts: AdminAccountsResponse['accounts']) => {
 const never = () => Promise.reject(new Error('should not have been called'))
 
 describe('Admin', () => {
-  it('leads to Grotti always, and to the rooms only while the pantry is shown', () => {
-    const page = (showsPantry: boolean) =>
-      render(
-        <InstallationProvider showsPantry={showsPantry}>
-          <ViewerProvider viewer={ADMIN}>
-            <Admin api={{ getAdminAccounts: roster([]), setAccountRoles: never }} />
-          </ViewerProvider>
-        </InstallationProvider>,
-      )
+  it('leads to Grotti', () => {
+    renderAdmin(roster([]))
 
-    page(false)
     expect(screen.getByRole('link', { name: 'Grotti' }).getAttribute('href')).toBe('/admin/grotti')
-    expect(screen.queryByRole('link', { name: 'Pantry places' })).toBeNull()
-    cleanup()
-
-    page(true)
-    expect(screen.getByRole('link', { name: 'Grotti' })).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Pantry places' })).toBeTruthy()
   })
 
   it('lists the accounts it was given', async () => {

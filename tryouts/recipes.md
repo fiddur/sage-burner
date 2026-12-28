@@ -556,9 +556,9 @@ order by start_date desc limit 1`. Picking the freshest such burn is what makes 
 - **A sitting's ingredients are not on `/meals`** (that page only links) — open
   `/schedule?burn=<id>&meal=<mealId>`, a `div.dream-panel` with `overflow-x: auto`, so it clips
   absolute bubbles (#820).
-- **Pantry**: kinds are `breakfast|snack|staple|spice|household` (anything else is a bare 400). The
-  TSV importer is a CLI, not a route — `cd apps/backend && node src/cli/import-pantry.ts x.tsv` —
-  and it bounds nothing, so it is also the way to seed over-limit values the API refuses. Special
+- **Pantry**: kinds are `breakfast|snack|staple|spice|household` (anything else is a bare 400). A new
+  installation has no things and no rooms, and adding or counting one without Grotti connected
+  answers 503 `grotti_stopped`. Special
   buys need meals and free lines first; read `GET /api/admin/special-buys` and adopt at
   `POST /api/admin/pantry/:id/adopt {name, unit, amounts}`. `ul.pantry-list > li.pantry-row` also
   matches the "Written on sittings" buys; the "Inventory management" chip is

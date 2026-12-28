@@ -9,18 +9,8 @@ import type { GrottiDone, GrottiItem } from './answers.ts'
 import type { ActingFor, GrottiApi, Refusal } from './api.ts'
 import type { GrottiSetting } from './setting.ts'
 
-import {
-  account,
-  event,
-  eventShopping,
-  grottiList,
-  meal,
-  mealIngredient,
-  pantryItem,
-  pantryPurchase,
-} from '../db/schema.ts'
+import { account, event, eventShopping, grottiList, pantryItem } from '../db/schema.ts'
 import { todayIso } from '../routes/events.ts'
-import { nameKey } from './copy.ts'
 import { needsFor } from './needs.ts'
 import { keepsPantry } from './setting.ts'
 
@@ -393,29 +383,6 @@ const pantryIdsOf = async (db: Database, items: readonly GrottiItem[]) => {
   return new Map(rows.map(({ id, thing_id }) => [thing_id, id]))
 }
 
-const tickedBefore = async (db: Database, event_id: string): Promise<string[]> => {
-  const lines = await db
-    .select({ written: mealIngredient.name, picked: pantryItem.name })
-    .from(mealIngredient)
-    .innerJoin(meal, eq(meal.id, mealIngredient.meal_id))
-    .leftJoin(pantryItem, eq(pantryItem.id, mealIngredient.pantry_item_id))
-    .where(and(eq(meal.event_id, event_id), isNotNull(mealIngredient.bought_at)))
-
-  const things = await db
-    .select({ name: pantryItem.name })
-    .from(pantryPurchase)
-    .innerJoin(pantryItem, eq(pantryItem.id, pantryPurchase.item_id))
-    .where(eq(pantryPurchase.event_id, event_id))
-
-  const names = [
-    ...lines.flatMap((one) => one.picked ?? one.written ?? []),
-    ...things.map(({ name }) => name),
-  ]
-  const once = new Map(names.map((name) => [name.trim().toLowerCase(), name.trim()]))
-
-  return [...once.values()].sort((one, other) => one.toLowerCase().localeCompare(other.toLowerCase()))
-}
-
 const reasonOf = ({ kind, by, label, amount, unit }: GrottiItem['parts'][number]): ShoppingReason => ({
   kind,
   label: kind === 'added' ? null : label,
@@ -457,7 +424,6 @@ export const shoppingListFor = async (
 
   const items = list.items.filter(({ removed }) => !removed)
   const pantry_ids = await pantryIdsOf(db, items)
-  const listed = new Set(items.map(({ name }) => nameKey(name)))
 
   return {
     list: {
@@ -468,7 +434,6 @@ export const shoppingListFor = async (
       gone: list.gone_at !== null,
       seen: list.seen,
       items: items.map((item) => asShoppingItem(item, pantry_ids.get(item.thing_id) ?? null)),
-      ticked_before: (await tickedBefore(db, event_id)).filter((name) => !listed.has(nameKey(name))),
     },
     buying_for,
   }

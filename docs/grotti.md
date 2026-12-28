@@ -36,15 +36,25 @@ admin back to the address this app believes it has.
 
 ## Without it, the pantry is hidden
 
-Until Grotti is connected and the pantry has moved, the Pantry and Shopping list pages, the
-links to them and Pantry places are hidden. The Meals page keeps the hearts and the
-ingredients of a sitting, since they are kept here either way. **Nothing is deleted.** What the house had counted before is in the database, is still what ingredients
-point at, and is what the move sends. Every route goes on working on it.
+Until Grotti is connected and the pantry has moved, the Pantry and Shopping list pages and the
+links to them are hidden. The Meals page keeps the hearts and the ingredients of a sitting,
+since they are kept here either way. One flag decides, `shows_pantry` on
+`GET /api/installation`, from `showsPantry` in `grotti/setting.ts`.
 
-One flag decides, `shows_pantry` on `GET /api/installation`, from `showsPantry` in
-`grotti/setting.ts`. Answering `true` there brings back the pantry as it was before there
-was a Grotti, with its own shopping list, which is also what a burn with no list chosen
-shows.
+**There is no pantry to fall back on here.** Until then, counting, saying where a thing is, adding,
+changing or taking off a thing, and asking for more of it are refused with 503 `grotti_stopped`,
+and change nothing. Taking back that more is needed is allowed.
+
+When a connection has ended, or Grotti cannot be reached, only what Grotti keeps is refused. The
+kind, the unit and the allergies of a thing are saved, since they are kept here only, and so is
+**Need more**, which goes on the list when the connection works again.
+
+**Nothing that is stored is deleted.** Hearts, ingredients and allergy tags point at the things
+that are stored here, and connecting links each of those to the thing it is in Grotti.
+
+A new installation starts without things and rooms. Two early migrations put those of one house
+in every new database, and the migration `own_pantry_gone` takes them out again where nobody has
+an account, which is a database that is being created. Where somebody has one, everything stays.
 
 ## Moving
 
@@ -54,6 +64,10 @@ replaces is a count that is older than the one here.
 
 - A thing or a room with the same name in Grotti becomes the same one, also when the name is
   one of a thing's other names there. Where both had a note or a spot, Grotti's is kept.
+- Where two things here become one, the hearts, the allergy tags and the ingredients of both
+  point at the one that is left. An amount is turned into its unit. Where it cannot be, such as
+  packets into kilos, the ingredient keeps its own unit, so neither the amount nor the allergy
+  warning is lost.
 - **Keep the rooms and amounts that Grotti has** is for a pantry that somebody has copied there
   by hand, perhaps with other rooms (`grotti/adopting.ts`). Things with the same name take the
   rooms, spots and counts they have in Grotti. Only this is taken from here for such a thing:
@@ -140,9 +154,9 @@ was lost. A tick that is later than the putting away means that more was bought,
 so then `put_away` is left out and the thing is put away as any other. What somebody ticks while the
 form is open starts unticked.
 
-Rooms are added, renamed and ordered in Grotti, since a room may hold things that have
-nothing to do with a burn. Writing where a thing lives, and taking it out of a room, works
-here as before.
+Rooms are added, renamed and put in order in Grotti, since a room may hold things that have
+nothing to do with a burn. ⚙️ → **Grotti** has a link to them. Writing where a thing lives, and
+taking it out of a room, works here.
 
 - **Writing a spot also confirms the count** of the thing in that room, in the name of
   whoever wrote it. Grotti takes a spot only together with a count, so the count is read right
@@ -152,13 +166,17 @@ here as before.
 - **Changing room in the form of a thing** takes its count along (`move_stock`), to the first of the
   new rooms when it gets several, or else to the first room it stays in that nobody has counted.
   What was counted without a room goes to the first room the thing gets, so that it is not counted
-  twice. Where a change stops halfway, saving again finishes it.
+  twice. The count is moved first and the box written afterwards, so where a change stops halfway,
+  the count is in one room, and saving again finishes it. Only several amounts that have no sum are
+  moved last, since a box cannot be written beside them.
 - **✕ on a thing in a room** says it is out there. Grotti has no way to say that a thing no
   longer belongs in a room. A thing that is out everywhere and has no spot is shown as out,
   without a room.
 - **Saving the form of a thing** sends only what was changed, so that it does not undo what
   somebody else has done meanwhile. For a thing that is **New from Grotti** the kind, the unit
   and the allergies are always sent, since saving them is what says they are right.
+- **Changing the unit of a thing** turns the amounts that sittings ask for into the new one, so
+  1.2 kg becomes 1200 g. A line whose amount cannot be turned keeps the unit it was written in.
 - **Promoting something written on sittings** that Grotti has already, in another unit, turns
   the amounts into that unit. Where they cannot be, the lines are left as they are.
 
@@ -181,8 +199,6 @@ sent again.
   ends first, it moves to the next one, unless it is in the cart. Taking the flag away here
   takes the item off, but while a sitting needs the same thing Grotti has no way to take away
   only that part, so it says "added by" until the sitting no longer needs it.
-- What was ticked off here before the burn had a list is not asked for. The page names it. An
-  ingredient that is added after that is asked for.
 - **Another list for a burn** starts afresh: Grotti remembers what was bought per list, so what
   was bought on the old one is asked for again.
 - Amounts are sent as they are, to three decimals and never as nothing. The pages here round them up as [food.md](./food.md) says, so

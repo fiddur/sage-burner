@@ -67,7 +67,6 @@ const aThing = (over: Partial<EventPantryItem> = {}): EventPantryItem => ({
   created_at: '2026-07-01T00:00:00.000Z',
   allergies: [],
   hearts: { count: 0, people: [], mine: false },
-  bought: null,
   ...over,
 })
 
@@ -220,6 +219,23 @@ describe('the meal plan', () => {
     await waitFor(() => expect(setMealIdea).toHaveBeenCalledWith('m-1', { food_idea: 'Vegan bolognese' }))
   })
 
+  it('follows a food idea that somebody else changed, and does not put the old one back', async () => {
+    const setMealIdea = vi.fn<MealsApi['setMealIdea']>(() => Promise.resolve({ meal: aMeal() }))
+    const getMeals = vi
+      .fn<MealsApi['getMeals']>()
+      .mockResolvedValue({ intro_markdown: '', slots: [], meals: [aMeal({ food_idea: 'Soup' })] })
+      .mockResolvedValueOnce({ intro_markdown: '', slots: [], meals: [aMeal({ food_idea: 'Dal' })] })
+    renderPage(stub({ getMeals, setMealIdea }))
+
+    const field = await screen.findByLabelText('Food idea for Dinner on 2026-08-01')
+    expect(field).toHaveProperty('value', 'Dal')
+    globalThis.dispatchEvent(new Event('focus'))
+
+    await waitFor(() => expect(field).toHaveProperty('value', 'Soup'))
+    fireEvent.blur(field)
+    expect(setMealIdea).not.toHaveBeenCalled()
+  })
+
   it('leads to the sitting itself, where what it takes is written', async () => {
     renderPage(stub({}, [aMeal()]))
 
@@ -239,9 +255,9 @@ describe('the meal plan', () => {
               name: 'Rice, basmati',
               unit: 'kg',
               amount: 1.2,
-              bought: null,
               pantry: {
                 unchecked: false,
+                unit: 'kg',
                 places: [{ place_id: 'pl-2', name: 'Hallway', spot: 'bucket' }],
                 stock_level: null,
                 stock_amount: null,
@@ -387,8 +403,28 @@ describe('what people want there', () => {
     expect(await screen.findByRole('heading', { name: 'What do you want for breakfast?' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Snacks' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Around the house' })).toBeTruthy()
+    expect(screen.getAllByText(/A heart says you want it there/)).toHaveLength(1)
     expect(screen.getByText('Dates')).toBeTruthy()
     expect(screen.queryByText('Rice')).toBeNull()
+  })
+
+  it('asks only for what there is something of', async () => {
+    renderPage(
+      stub({}, [aMeal()], [aThing({ kind: 'snack', name: 'Dates' }), aThing({ id: 'p-5', kind: 'staple' })]),
+    )
+
+    expect(await screen.findByRole('heading', { name: 'Snacks' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'What do you want for breakfast?' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Around the house' })).toBeNull()
+    expect(screen.getAllByText(/A heart says you want it there/)).toHaveLength(1)
+  })
+
+  it('asks for nothing when the pantry is empty, and says where to ask', async () => {
+    renderPage(stub({}, [aMeal()], []))
+
+    expect(await screen.findByRole('link', { name: 'bring list' })).toBeTruthy()
+    expect(document.querySelectorAll('.wanted-list')).toHaveLength(0)
+    expect(screen.queryByText(/A heart says you want it there/)).toBeNull()
   })
 
   it('puts what most people want at the top of its section', async () => {
@@ -456,6 +492,7 @@ describe('while the pantry is hidden', () => {
     expect(await screen.findByText('Oatmeal')).toBeTruthy()
     expect(screen.queryByRole('link', { name: 'Shopping list' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'pantry' })).toBeNull()
-    expect(screen.getByText(/it joins the pantry/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'bring list' })).toBeTruthy()
+    expect(screen.queryByText(/tell an admin/)).toBeNull()
   })
 })

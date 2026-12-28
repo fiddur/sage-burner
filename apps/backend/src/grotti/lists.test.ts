@@ -14,7 +14,6 @@ import {
   grottiSetting,
   mealIngredient,
   pantryItem,
-  pantryPurchase,
 } from '../db/schema.ts'
 import { createGrottiApi } from './api.ts'
 import { givens } from './burn.testing.ts'
@@ -532,7 +531,6 @@ describe('the shopping list of a burn', () => {
         read_at: NOW.toISOString(),
         trouble: null,
         gone: false,
-        ticked_before: [],
         items: [
           {
             id: item?.id,
@@ -552,32 +550,6 @@ describe('the shopping list of a burn', () => {
         ],
       },
     })
-  })
-
-  it('names once what was ticked off before Grotti, for this burn only', async () => {
-    await given().connection()
-    const list = fake.addList('Food')
-    const [burn, other] = [await burnWith(list.id), await burnWith(list.id)]
-    const sitting = await given().sitting(burn)
-    const id = await given().thing('Zucchini')
-    await given().line(sitting, { name: 'Aniseed', bought_at: FLAGGED })
-    await given().line(sitting, { name: 'aniseed ', bought_at: FLAGGED })
-    await given().line(sitting, { name: 'Not bought' })
-    await given().line(sitting, { pantry_item_id: id, bought_at: FLAGGED })
-    await given().line(await given().sitting(other), { name: 'Elsewhere', bought_at: FLAGGED })
-    await handle.db.insert(pantryPurchase).values({ event_id: burn, item_id: id, bought_at: FLAGGED })
-
-    const before = async () => (await shown(burn)).list?.ticked_before.map((name) => name.toLowerCase())
-    expect(await before()).toEqual(['aniseed', 'zucchini'])
-
-    await deps().api.addItem(
-      list.id,
-      { id: 'by-hand', name: 'Aniseed' },
-      { id: 'kim', name: 'Kim' },
-      { id: 'added', made_at: FLAGGED, seen: 0 },
-    )
-    await read(list.id)
-    expect(await before()).toEqual(['zucchini'])
   })
 
   it('is none without a list, and none until the pantry has been moved', async () => {

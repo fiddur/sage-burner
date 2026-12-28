@@ -48,8 +48,3 @@ export interface GrottiLink {
   working: () => Promise<GrottiAtWork | undefined>
   refresh: () => Promise<boolean>
 }
-
-export const noGrotti: GrottiLink = {
-  working: async () => undefined,
-  refresh: async () => true,
-}

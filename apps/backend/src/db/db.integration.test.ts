@@ -2084,6 +2084,7 @@ describe('the cards a redeemed invite never opened', () => {
 })
 
 const PANTRY_PLACES = '20260918180000_pantry_places'
+const OWN_PANTRY_GONE = '20261228130000_own_pantry_gone'
 
 const SOMEWHERE = 'fa0d0001-0000-4000-8000-000000000005'
 
@@ -2109,7 +2110,7 @@ describe('the pantry places migration', () => {
     try {
       aThing(fresh, 'p-1', 'Rice', 'Hallway bucket · cellar I')
 
-      runMigrations(fresh)
+      runMigrations(fresh, stagedThrough(OWN_PANTRY_GONE).staged)
 
       expect(columnsOf(fresh, 'pantry_item')).not.toContain('where')
       expect(
@@ -2128,7 +2129,7 @@ describe('the pantry places migration', () => {
     try {
       aThing(fresh, 'p-1', 'Rice', '')
 
-      runMigrations(fresh)
+      runMigrations(fresh, stagedThrough(OWN_PANTRY_GONE).staged)
 
       expect(fresh.client.prepare('select count(*) as n from pantry_place').get()?.n).toBe(4)
       expect(fresh.client.prepare('select count(*) as n from pantry_item_place').get()?.n).toBe(0)
@@ -2168,7 +2169,7 @@ describe('the pantry places migration', () => {
         )
         .run('i-1', 'me-1', 'p-1', 1, NOW)
 
-      runMigrations(fresh)
+      runMigrations(fresh, stagedThrough(OWN_PANTRY_GONE).staged)
 
       const rows = (table: string) => fresh.client.prepare(`select count(*) as n from ${table}`).get()?.n
       expect(rows('pantry_item')).toBe(23)
@@ -2186,7 +2187,7 @@ describe('the pantry places migration', () => {
   it('keeps the name index and the checks the rebuilt table had', () => {
     const fresh = beforeThePlaces()
     try {
-      runMigrations(fresh)
+      runMigrations(fresh, stagedThrough(OWN_PANTRY_GONE).staged)
 
       const insert = (id: string, kind: string, name: string) => () =>
         fresh.client
@@ -2557,7 +2558,7 @@ describe('letting Grotti keep the pantry', () => {
       const tables = ['pantry_item', 'pantry_place', 'pantry_item_place', 'pantry_heart', 'meal_ingredient']
       const before = tables.map((table) => rowsIn(fresh, table))
 
-      runMigrations(fresh, migrationsFolder)
+      runMigrations(fresh, stagedThrough(OWN_PANTRY_GONE).staged)
 
       tables.forEach((table, at) => expect(rowsIn(fresh, table)).toMatchObject(before[at] ?? []))
       expect(fresh.client.prepare("select * from pantry_item where id = 'i-rice'").get()).toMatchObject({
@@ -2591,6 +2592,139 @@ describe('letting Grotti keep the pantry', () => {
       expect(room('p-2', null)).toThrow()
       expect(room('p-2', 'g-1')).not.toThrow()
       expect(room('p-3', 'g-1')).toThrow()
+    })
+  })
+})
+
+describe('leaving the pantry and the ticks to Grotti', () => {
+  const PANTRY = ['pantry_item', 'pantry_place', 'pantry_item_place', 'pantry_item_allergy', 'pantry_heart']
+  const GLUTEN = 'a11e0000-0000-4000-8000-000000000002'
+
+  const rowsIn = (db: DbHandle, table: string) =>
+    db.client.prepare(`select * from ${table} order by rowid`).all()
+
+  const withFresh = (work: (fresh: DbHandle) => void) => {
+    const fresh = createDb({ url: ':memory:' })
+    const { staged, kept } = stagedThrough(OWN_PANTRY_GONE)
+    expect(kept).not.toContain(OWN_PANTRY_GONE)
+
+    try {
+      runMigrations(fresh, staged)
+      expect(rowsIn(fresh, 'pantry_item').length).toBeGreaterThan(0)
+      expect(rowsIn(fresh, 'pantry_place').length).toBeGreaterThan(0)
+      work(fresh)
+    } finally {
+      fresh.close()
+    }
+  }
+
+  const aThing = (db: DbHandle) =>
+    db.client.exec(`
+      INSERT INTO pantry_item (id, kind, name, unit, created_at) VALUES ('i-rice', 'staple', 'Arborio', 'kg', '${NOW}');
+      INSERT INTO pantry_place (id, "order", name) VALUES ('p-shed', 9, 'Shed');
+      INSERT INTO pantry_item_place (item_id, place_id, spot) VALUES ('i-rice', 'p-shed', 'R2');
+      INSERT INTO pantry_item_allergy (item_id, allergy_item_id) VALUES ('i-rice', '${GLUTEN}');
+    `)
+
+  const aBurn = (db: DbHandle) =>
+    db.client.exec(`
+      INSERT INTO account (id, email, name, created_at) VALUES ('a-ada', 'ada@example.org', 'Ada', '${NOW}');
+      INSERT INTO event (id, name, slug, start_date, end_date, member_cap, created_at)
+        VALUES ('e-1', 'Summer', 'summer', '2026-08-01', '2026-08-03', 20, '${NOW}');
+      INSERT INTO attendance (id, event_id, account_id, joined_at) VALUES ('at-1', 'e-1', 'a-ada', '${NOW}');
+      INSERT INTO meal (id, event_id, date, at, label, kind) VALUES ('m-1', 'e-1', '2026-08-01', '18:00', 'Dinner', 'meal');
+      INSERT INTO pantry_heart (item_id, attendance_id) VALUES ('i-rice', 'at-1');
+      INSERT INTO pantry_purchase (event_id, item_id, bought_by, bought_at) VALUES ('e-1', 'i-rice', 'a-ada', '${NOW}');
+      INSERT INTO meal_ingredient (id, meal_id, pantry_item_id, name, unit, amount, bought_by, bought_at, created_at) VALUES
+        ('l-2', 'm-1', 'i-rice', null, null, 0.1, 'a-ada', '${NOW}', '${NOW}'),
+        ('l-1', 'm-1', null, 'Saffron', 'g', null, null, null, '${NOW}'),
+        ('l-3', 'm-1', null, 'Capers', 'jars', 2, null, null, '2026-07-01T00:00:00.000Z');
+    `)
+
+  it('keeps the whole pantry where somebody has an account', () => {
+    withFresh((fresh) => {
+      aThing(fresh)
+      aBurn(fresh)
+      const before = PANTRY.map((table) => rowsIn(fresh, table))
+
+      runMigrations(fresh, migrationsFolder)
+
+      expect(PANTRY.map((table) => rowsIn(fresh, table))).toEqual(before)
+      expect(before.every((rows) => rows.length > 0)).toBe(true)
+    })
+  })
+
+  it('leaves the pantry empty in a database that nobody has an account in', () => {
+    withFresh((fresh) => {
+      aThing(fresh)
+
+      runMigrations(fresh, migrationsFolder)
+
+      expect(PANTRY.map((table) => rowsIn(fresh, table))).toEqual(PANTRY.map(() => []))
+      expect(rowsIn(fresh, 'allergy_item').length).toBeGreaterThan(0)
+    })
+  })
+
+  it('keeps every ingredient in the order it was written, without its tick', () => {
+    withFresh((fresh) => {
+      aThing(fresh)
+      aBurn(fresh)
+
+      runMigrations(fresh, migrationsFolder)
+
+      expect(rowsIn(fresh, 'meal_ingredient')).toEqual([
+        {
+          id: 'l-2',
+          meal_id: 'm-1',
+          pantry_item_id: 'i-rice',
+          name: null,
+          unit: null,
+          amount: 0.1,
+          created_at: NOW,
+        },
+        {
+          id: 'l-1',
+          meal_id: 'm-1',
+          pantry_item_id: null,
+          name: 'Saffron',
+          unit: 'g',
+          amount: null,
+          created_at: NOW,
+        },
+        {
+          id: 'l-3',
+          meal_id: 'm-1',
+          pantry_item_id: null,
+          name: 'Capers',
+          unit: 'jars',
+          amount: 2,
+          created_at: '2026-07-01T00:00:00.000Z',
+        },
+      ])
+      expect(columnsOf(fresh, 'pantry_purchase')).toEqual([])
+      expect(fresh.client.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+    })
+  })
+
+  it('still ties an ingredient to its sitting and its thing, and finds it by its sitting', () => {
+    withFresh((fresh) => {
+      aThing(fresh)
+      aBurn(fresh)
+
+      runMigrations(fresh, migrationsFolder)
+
+      const run = (statement: string) => () => fresh.client.exec(statement)
+      expect(run("DELETE FROM pantry_item WHERE id = 'i-rice'")).toThrow()
+      expect(
+        fresh.client
+          .prepare('PRAGMA index_list(meal_ingredient)')
+          .all()
+          .map(({ name }) => name),
+      ).toContain('meal_ingredient_meal_idx')
+
+      expect(run("DELETE FROM meal WHERE id = 'm-1'")).not.toThrow()
+      expect(rowsIn(fresh, 'meal_ingredient')).toEqual([])
+      expect(run("DELETE FROM pantry_item WHERE id = 'i-rice'")).not.toThrow()
     })
   })
 })
