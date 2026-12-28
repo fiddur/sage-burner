@@ -694,6 +694,25 @@ describe('a list kept in Grotti', () => {
     expect(grottiSections([ticked]).at_home).toEqual([])
   })
 
+  it('puts what somebody has a heart on first among what is at home, and otherwise keeps the order', () => {
+    const because = (kind: 'added' | 'need', amount: number | null) => [
+      { kind, label: null, amount, unit: 'kg', by_name: null },
+    ]
+    const at_home = [
+      kept({ id: 'g-1', name: 'Barley', enough: true, reasons: because('need', 2) }),
+      kept({ id: 'g-2', name: 'Candles', enough: true, reasons: because('added', null) }),
+      kept({ id: 'g-3', name: 'Oat milk', enough: true, reasons: because('need', null) }),
+      kept({
+        id: 'g-4',
+        name: 'Tea',
+        enough: true,
+        reasons: [...because('need', 1), ...because('need', null)],
+      }),
+    ]
+
+    expect(names(grottiSections(at_home).at_home)).toEqual(['Oat milk', 'Tea', 'Barley', 'Candles'])
+  })
+
   it('says why a thing is on it, with the amount where there is one', () => {
     const why = { amount: 2, unit: 'kg', label: null, by_name: 'Kim' }
 
