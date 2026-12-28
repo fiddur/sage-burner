@@ -467,10 +467,66 @@ describe('where a thing is', () => {
     },
   )
 
+  it.each([
+    ['the count could not be moved', 'POST', /move/u, false],
+    ['no answer came about the room', 'PUT', /stock/u, true],
+    ['no answer came about the count', 'POST', /move/u, true],
+  ])('puts what was counted without a room there when asked again after %s', async (_what, ...silent) => {
+    const rice = kitchen.item('Rice', { stock_level: 'some', stock_amount: 5, counted_at: NOW })
+    await move()
+    const cellar = roomNamed('Cellar')
+    const put = () => send('PUT', `/api/pantry/${rice.id}/places/${cellar.id}`, { spot: 'R2' })
+
+    fake.isSilentOn(...silent)
+    expect((await put()).statusCode).toBe(503)
+
+    fake.isSilentOn('POST', /nothing/u)
+    expect(itemIn(await put()).counts).toMatchObject([{ place_id: cellar.id, amount: 5 }])
+  })
+
+  it('is still out in the room it gets when it was out in the one it left', async () => {
+    const { rice, cellar } = await inCellar()
+    const hallway = roomNamed('Hallway')
+
+    await send('DELETE', `/api/pantry/${rice.id}/places/${cellar.id}`)
+    const placed = await send('PUT', `/api/pantry/${rice.id}/places/${hallway.id}`, { spot: '' })
+
+    expect(itemIn(placed)).toMatchObject({ stock_level: 'out', places: [{ name: 'Hallway' }] })
+  })
+
+  it('says nothing about a room it gets beside the one it is out in', async () => {
+    const { rice, cellar } = await inCellar()
+    fake.count(thing(rice.id), { place_id: cellar.grotti_place_id, level: 'out' })
+    const hallway = roomNamed('Hallway')
+
+    const placed = await send('PUT', `/api/pantry/${rice.id}/places/${hallway.id}`, { spot: '' })
+
+    expect(itemIn(placed).counts).toMatchObject([
+      { place_id: cellar.id, level: 'out' },
+      { place_id: hallway.id, level: null },
+    ])
+  })
+
+  it('leaves what was counted without a room when its only room has a count', async () => {
+    const { rice, cellar } = await inCellar()
+    fake.count(thing(rice.id), { amount: 2, unit: 'kg' })
+    fake.count(thing(rice.id), { place_id: cellar.grotti_place_id, amount: 3, unit: 'kg' })
+
+    const placed = await send('PUT', `/api/pantry/${rice.id}/places/${cellar.id}`, { spot: 'R3' })
+
+    expect(itemIn(placed).counts.map(({ place_id, amount }) => [place_id, amount])).toEqual(
+      expect.arrayContaining([
+        [null, 2],
+        [cellar.id, 3],
+      ]),
+    )
+  })
+
   it('is only counted in the room it gets when nobody has counted it without one', async () => {
     const rice = kitchen.item('Rice')
     await move()
     fake.count(thing(rice.id), { level: 'not_counted' })
+    fake.count(thing(rice.id), { place_id: roomNamed('Hallway').grotti_place_id, level: 'out' })
     const cellar = roomNamed('Cellar')
 
     const placed = await send('PUT', `/api/pantry/${rice.id}/places/${cellar.id}`, { spot: '' })

@@ -23,6 +23,7 @@ export interface Shoppable {
   need_more: boolean
   bought: Ticked | null
   allergies: readonly { id: string }[]
+  unchecked: boolean
 }
 
 export interface Stay {
@@ -85,6 +86,7 @@ export interface ShoppingRow {
   ingredient_ids: readonly string[]
   bought: Ticked | null
   allergies: readonly { id: string }[]
+  unchecked: boolean
 }
 
 export interface ShoppingSections {
@@ -292,6 +294,7 @@ const specialRow = (key: string, gathered: Gathered): ShoppingRow => {
     ingredient_ids: gathered.ids,
     bought: ticks.length === gathered.ticks.length ? newest(ticks) : null,
     allergies: [],
+    unchecked: false,
   }
 }
 
@@ -315,6 +318,7 @@ const pantryRow = (item: Shoppable, gathered: Gathered | undefined): ShoppingRow
     ingredient_ids: [],
     bought: item.bought,
     allergies: item.allergies,
+    unchecked: item.unchecked,
   }
 }
 
