@@ -17,6 +17,7 @@ export const createFakeGrottiHttp = (fake: FakeGrotti = createFakeGrotti()) => {
   let down = false
   let ended = false
   let outdated = false
+  let has_forgotten = false
 
   const tokens = (): GrottiReply => {
     issued += 1
@@ -29,6 +30,7 @@ export const createFakeGrottiHttp = (fake: FakeGrotti = createFakeGrotti()) => {
   }
 
   const tokenFor = (form: URLSearchParams): GrottiReply => {
+    if (has_forgotten) return failing(401, 'invalid_client')
     if (ended) return failing(400, 'invalid_grant')
     if (form.get('grant_type') === 'refresh_token') {
       return form.get('refresh_token') === `refresh-${issued}` ? tokens() : failing(400, 'invalid_grant')
@@ -47,6 +49,7 @@ export const createFakeGrottiHttp = (fake: FakeGrotti = createFakeGrotti()) => {
   const oauth = (path: string, body: string): GrottiReply => {
     if (path === '/oauth/register') {
       clients += 1
+      has_forgotten = false
 
       return { status: 201, body: { client_id: `app_${clients}` } }
     }
@@ -104,6 +107,9 @@ export const createFakeGrottiHttp = (fake: FakeGrotti = createFakeGrotti()) => {
     end: () => {
       ended = true
       outdated = true
+    },
+    forgetsApps: () => {
+      has_forgotten = true
     },
     goesDown: (is_down: boolean) => {
       down = is_down

@@ -20,6 +20,7 @@ import {
   pantryPurchase,
 } from '../db/schema.ts'
 import { todayIso } from '../routes/events.ts'
+import { nameKey } from './copy.ts'
 import { needsFor } from './needs.ts'
 import { keepsPantry } from './setting.ts'
 
@@ -312,10 +313,26 @@ export const readList = async (deps: ListDeps, list_id: string): Promise<Told> =
   const there = new Set(items.flatMap(({ id, also_ids }) => [id, ...also_ids]))
 
   db.transaction((tx) => {
+    const before = tx
+      .select({ seen: grottiList.seen })
+      .from(grottiList)
+      .where(eq(grottiList.id, list_id))
+      .get()
+    const wasRestoredFromBackup = seen < (before?.seen ?? 0)
+
     tx.update(grottiList)
       .set({ name: list.name, items, seen, read_at: now().toISOString(), gone_at: null })
       .where(eq(grottiList.id, list_id))
       .run()
+
+    if (wasRestoredFromBackup) {
+      tx.update(grottiList).set({ sent_hash: null }).where(eq(grottiList.id, list_id)).run()
+      tx.update(pantryItem)
+        .set({ need_more_list_id: null })
+        .where(eq(pantryItem.need_more_list_id, list_id))
+        .run()
+      return
+    }
 
     const waiting = tx
       .select({ id: pantryItem.id, item_id: pantryItem.need_more_item_id })
@@ -427,6 +444,7 @@ export const shoppingListFor = async (
 
   const items = list.items.filter(({ removed }) => !removed)
   const pantry_ids = await pantryIdsOf(db, items)
+  const listed = new Set(items.map(({ name }) => nameKey(name)))
 
   return {
     list: {
@@ -435,8 +453,9 @@ export const shoppingListFor = async (
       read_at: list.read_at,
       trouble: setting.trouble,
       gone: list.gone_at !== null,
+      seen: list.seen,
       items: items.map((item) => asShoppingItem(item, pantry_ids.get(item.thing_id) ?? null)),
-      ticked_before: await tickedBefore(db, event_id),
+      ticked_before: (await tickedBefore(db, event_id)).filter((name) => !listed.has(nameKey(name))),
     },
     buying_for,
   }

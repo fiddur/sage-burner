@@ -27,6 +27,7 @@ export const errorCodes = [
   'grotti_unreachable',
   'grotti_stopped',
   'grotti_refused',
+  'count_first',
   'kept_in_grotti',
 ] as const
 export type ErrorCode = (typeof errorCodes)[number]

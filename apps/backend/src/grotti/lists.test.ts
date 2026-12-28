@@ -75,6 +75,9 @@ const unflag = async (id: string) => {
     .where(eq(pantryItem.id, id))
 }
 
+const seenHigher = (list_id: string) =>
+  handle.db.update(grottiList).set({ seen: 9000 }).where(eq(grottiList.id, list_id))
+
 const flagOf = async (id: string) => {
   const [row] = await handle.db
     .select({
@@ -382,6 +385,23 @@ describe('what somebody says there has to be more of', () => {
     expect(await flagOf(id)).toEqual(NOTHING)
   })
 
+  it('is put on again when Grotti was put back to an older copy without it', async () => {
+    const list = fake.addList('Food')
+    await burnWith(list.id)
+    const { id } = await givenFlagged()
+    await keep()
+    await seenHigher(list.id)
+    fake.items.splice(0)
+    fake.forgetsChanges()
+    await read(list.id)
+    expect(await flagOf(id)).toMatchObject({ at: FLAGGED, list_id: null })
+
+    await keep()
+
+    expect(itemsOn(list.id)).toEqual(['Coffee filters'])
+    expect(await flagOf(id)).toMatchObject({ at: FLAGGED, list_id: list.id })
+  })
+
   it('is still asked for when it became one with another item', async () => {
     const list = fake.addList('Food')
     await burnWith(list.id)
@@ -536,7 +556,8 @@ describe('the shopping list of a burn', () => {
 
   it('names once what was ticked off before Grotti, for this burn only', async () => {
     await given().connection()
-    const [burn, other] = [await burnWith('list-1'), await burnWith('list-1')]
+    const list = fake.addList('Food')
+    const [burn, other] = [await burnWith(list.id), await burnWith(list.id)]
     const sitting = await given().sitting(burn)
     const id = await given().thing('Zucchini')
     await given().line(sitting, { name: 'Aniseed', bought_at: FLAGGED })
@@ -546,10 +567,17 @@ describe('the shopping list of a burn', () => {
     await given().line(await given().sitting(other), { name: 'Elsewhere', bought_at: FLAGGED })
     await handle.db.insert(pantryPurchase).values({ event_id: burn, item_id: id, bought_at: FLAGGED })
 
-    expect((await shown(burn)).list?.ticked_before.map((name) => name.toLowerCase())).toEqual([
-      'aniseed',
-      'zucchini',
-    ])
+    const before = async () => (await shown(burn)).list?.ticked_before.map((name) => name.toLowerCase())
+    expect(await before()).toEqual(['aniseed', 'zucchini'])
+
+    await deps().api.addItem(
+      list.id,
+      { id: 'by-hand', name: 'Aniseed' },
+      { id: 'kim', name: 'Kim' },
+      { id: 'added', made_at: FLAGGED, seen: 0 },
+    )
+    await read(list.id)
+    expect(await before()).toEqual(['zucchini'])
   })
 
   it('is none without a list, and none until the pantry has been moved', async () => {

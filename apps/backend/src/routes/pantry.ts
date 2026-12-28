@@ -224,11 +224,11 @@ export const registerPantryRoutes = (
 
   app.get(apiRoutes.getPantry.fastify, guarded, async (_request, reply) => {
     void noStore(reply)
-    await grotti.refresh()
+    const has_answered = await grotti.refresh()
 
     return {
       items: await pantryFor(db),
-      grotti: grottiSource(await grottiSettingFor(db)),
+      grotti: grottiSource(await grottiSettingFor(db), has_answered),
     } satisfies PantryListResponse
   })
 

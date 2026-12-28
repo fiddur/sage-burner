@@ -5,7 +5,9 @@ import {
   API_CACHE,
   ASSET_LIMIT,
   cacheFor,
+  holdsReads,
   isOutdated,
+  isSigningOut,
   OFFLINE_PAGE,
   planFor,
   SHELL_CACHE,
@@ -55,13 +57,13 @@ self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting())
 })
 
-const dropOutdated = async () => {
-  const outdated = (await self.caches.keys()).filter(isOutdated)
-  await Promise.all(outdated.map((name) => self.caches.delete(name)))
+const drop = async (isUnwanted: (cacheName: string) => boolean) => {
+  const unwanted = (await self.caches.keys()).filter(isUnwanted)
+  await Promise.all(unwanted.map((name) => self.caches.delete(name)))
 }
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(dropOutdated().then(() => self.clients.claim()))
+  event.waitUntil(drop(isOutdated).then(() => self.clients.claim()))
 })
 
 const put = async (cacheName: string, key: Request | string, response: Response) => {
@@ -118,6 +120,8 @@ const navigation = async (event: SwFetchEvent) => {
 }
 
 self.addEventListener('fetch', (event) => {
+  if (isSigningOut(event.request, self.location.origin)) event.waitUntil(drop(holdsReads))
+
   const plan = planFor(event.request, self.location.origin)
   if (plan === 'skip') return
 

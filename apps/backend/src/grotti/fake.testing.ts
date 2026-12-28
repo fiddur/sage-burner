@@ -564,6 +564,7 @@ export const createFakeGrotti = ({
     isSilentOn: (method: string, path: RegExp) => {
       silent = { method, path }
     },
+    forgetsChanges: () => stamps.clear(),
     startsOver: () => {
       started_over = seq + 1
       seq += 1

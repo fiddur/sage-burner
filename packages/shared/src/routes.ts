@@ -98,6 +98,7 @@ import type {
   SessionUpdate,
   ShoppingClear,
   ShoppingPutAway,
+  ShoppingTick,
   SignUpRequest,
   SongCategoryCreateInput,
   SongCategoryOrder,
@@ -1515,6 +1516,8 @@ export interface RouteBodies {
   chooseGrottiHousehold: GrottiHouseholdChoice
   setBurnShoppingList: BurnShoppingList
   setBuyingFor: BuyingFor
+  tickShoppingItem: ShoppingTick
+  untickShoppingItem: ShoppingTick
   clearShopping: ShoppingClear
   putShoppingAway: ShoppingPutAway
   addPantryItem: PantryCreateInput

@@ -26,10 +26,18 @@ export const keepsPantry = (setting: GrottiSetting | undefined): boolean =>
 
 export const showsPantry = async (db: Database): Promise<boolean> => keepsPantry(await grottiSettingFor(db))
 
-export const grottiSource = (setting: GrottiSetting | undefined): GrottiSource | null =>
+export const troubleOf = (
+  setting: Pick<GrottiSetting, 'trouble'> | undefined,
+  has_answered: boolean,
+): GrottiSetting['trouble'] => setting?.trouble ?? (has_answered ? null : 'unreachable')
+
+export const grottiSource = (
+  setting: GrottiSetting | undefined,
+  has_answered: boolean,
+): GrottiSource | null =>
   setting === undefined || setting.moved_at === null
     ? null
-    : { address: setting.address, read_at: setting.read_at, trouble: setting.trouble }
+    : { address: setting.address, read_at: setting.read_at, trouble: troubleOf(setting, has_answered) }
 
 export interface GrottiAtWork {
   api: GrottiApi
@@ -38,10 +46,10 @@ export interface GrottiAtWork {
 
 export interface GrottiLink {
   working: () => Promise<GrottiAtWork | undefined>
-  refresh: () => Promise<void>
+  refresh: () => Promise<boolean>
 }
 
 export const noGrotti: GrottiLink = {
   working: async () => undefined,
-  refresh: async () => undefined,
+  refresh: async () => true,
 }

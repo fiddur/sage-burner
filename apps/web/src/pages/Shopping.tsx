@@ -288,16 +288,18 @@ const ToShop = ({
           onTick={(item, ticked) =>
             run(
               () =>
-                ticked ? api.tickShoppingItem(event_id, item.id) : api.untickShoppingItem(event_id, item.id),
+                ticked
+                  ? api.tickShoppingItem(event_id, item.id, { seen: list.seen })
+                  : api.untickShoppingItem(event_id, item.id, { seen: list.seen }),
               'Could not save that.',
             )
           }
           onClear={(item_ids) =>
-            run(() => api.clearShopping(event_id, { item_ids }), 'Could not clear those.')
+            run(() => api.clearShopping(event_id, { item_ids, seen: list.seen }), 'Could not clear those.')
           }
           onPutAway={(wanted, done) =>
             run(async () => {
-              await api.putShoppingAway(event_id, wanted)
+              await api.putShoppingAway(event_id, { ...wanted, seen: list.seen })
               done()
             }, 'Could not put that away.')
           }

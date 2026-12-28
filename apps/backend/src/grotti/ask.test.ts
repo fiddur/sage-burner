@@ -37,6 +37,8 @@ const build = async (
     id: INSTALLATION_ID,
     address: GROTTI_ADDRESS,
     client_id: 'app_1',
+    redirect_uri: 'https://burn.example/api/admin/grotti/callback',
+    connection_id: 'first',
     ...server.issue(),
     expires_at: LATER,
     connected_at: NOW.toISOString(),
@@ -195,7 +197,7 @@ describe('renewing', () => {
       if (request.url.endsWith('/oauth/token')) {
         await handle?.db
           .update(grottiSetting)
-          .set({ client_id: 'app_2', refresh_token: 'theirs' })
+          .set({ connection_id: 'second', refresh_token: 'theirs' })
           .where(eq(grottiSetting.id, INSTALLATION_ID))
       }
 
@@ -203,7 +205,7 @@ describe('renewing', () => {
     })
 
     expect(await ask(ME)).toEqual({ ok: false, why: 'stopped' })
-    expect(await setting()).toMatchObject({ client_id: 'app_2', refresh_token: 'theirs', trouble: null })
+    expect(await setting()).toMatchObject({ connection_id: 'second', refresh_token: 'theirs', trouble: null })
   })
 
   it('does not bring back a connection that was taken away meanwhile', async () => {

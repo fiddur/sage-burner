@@ -31,14 +31,16 @@ const shopping = async (burn: string, cookie: string) =>
 const buying = (burn: string, cookie: string, buying_for: unknown) =>
   on.call({ method: 'PUT', path: apiRoutes.setBuyingFor.path(burn) }, cookie, { buying_for })
 
-const ticking = (method: 'DELETE' | 'PUT', burn: string, item: string, cookie: string) =>
-  on.call({ method, path: apiRoutes.tickShoppingItem.path(burn, item) }, cookie)
+const LATEST = 1_000_000
+
+const ticking = (method: 'DELETE' | 'PUT', burn: string, item: string, cookie: string, seen = LATEST) =>
+  on.call({ method, path: apiRoutes.tickShoppingItem.path(burn, item) }, cookie, { seen })
 
 const clearing = (burn: string, cookie: string, item_ids: string[]) =>
-  on.call({ method: 'POST', path: apiRoutes.clearShopping.path(burn) }, cookie, { item_ids })
+  on.call({ method: 'POST', path: apiRoutes.clearShopping.path(burn) }, cookie, { item_ids, seen: LATEST })
 
 const putting = (burn: string, cookie: string, body: object) =>
-  on.call({ method: 'POST', path: apiRoutes.putShoppingAway.path(burn) }, cookie, body)
+  on.call({ method: 'POST', path: apiRoutes.putShoppingAway.path(burn) }, cookie, { seen: LATEST, ...body })
 
 const lastSent = () => {
   const sent = on.server.requests
@@ -153,6 +155,20 @@ describe('shopping', () => {
     on.server.goesDown(false)
     expect((await ticking('DELETE', burn, item, kim.cookie)).statusCode).toBe(204)
     expect((await shopping(burn, kim.cookie)).list?.items[0]?.ticked).toBeNull()
+  })
+
+  it('is told to Grotti as made on the list that the page showed', async () => {
+    const { burn, item, kim, shown } = await givenShopping()
+    const seen = shown.list?.seen ?? 0
+    expect(seen).toBeGreaterThan(0)
+
+    await ticking('PUT', burn, item, kim.cookie, seen - 1)
+    expect(lastSent().body).toMatchObject({ change: { seen: seen - 1 } })
+
+    const now = await stamp((await on.db.select().from(grottiList))[0]?.id ?? '')
+    await ticking('DELETE', burn, item, kim.cookie, LATEST)
+    expect(lastSent().body).toMatchObject({ change: { seen: now.seen } })
+    expect((await ticking('PUT', burn, item, kim.cookie, -1)).statusCode).toBe(400)
   })
 
   it('calls somebody without a name Somebody', async () => {

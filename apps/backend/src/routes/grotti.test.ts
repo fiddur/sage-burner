@@ -233,17 +233,37 @@ describe('connecting again', () => {
     const id = await on.given.thing('Lanterns', { grotti_thing_id: 'thing-1', grotti_seq: 5000 })
 
     expect(await connect(elin.cookie)).toMatch(/connected$/u)
-    expect((await on.db.select().from(pantryItem).where(eq(pantryItem.id, id)))[0]?.grotti_seq).toBe(0)
+    expect((await on.db.select().from(pantryItem).where(eq(pantryItem.id, id)))[0]?.grotti_seq).toBe(5000)
 
     expect(on.server.revoked).toEqual(['refresh-1'])
     expect(await settingNow()).toMatchObject({
-      client_id: 'app_2',
+      client_id: 'app_1',
       household_id: 'house',
       moved_at: before?.moved_at,
       highest_seen: 7,
       trouble: null,
     })
     expect(await on.db.select().from(grottiList)).toHaveLength(1)
+  })
+
+  it('is the same app to Grotti each time, so that nothing is asked for twice', async () => {
+    const elin = await connected()
+    const before = await settingNow()
+
+    await connect(elin.cookie)
+
+    const after = await settingNow()
+    expect(after?.client_id).toBe(before?.client_id)
+    expect(after?.connection_id).not.toBe(before?.connection_id)
+  })
+
+  it('is a new app when Grotti has forgotten the one it was', async () => {
+    const elin = await connected()
+    on.server.forgetsApps()
+
+    expect(await connect(elin.cookie)).toMatch(/connected$/u)
+
+    expect((await settingNow())?.client_id).toBe('app_2')
   })
 
   it('starts over when the household is no longer among those of the person', async () => {
@@ -345,6 +365,14 @@ describe('disconnecting', () => {
       need_more_list_id: 'list-1',
       need_more_item_id: 'item-1',
     })
+  })
+
+  it('gives them back also when it has stopped, since a right may only have been taken away', async () => {
+    const elin = await on.someone(['admin'])
+    await on.given.connection({ ...on.server.issue(), trouble: 'stopped' })
+
+    expect((await on.call(at('disconnectGrotti'), elin.cookie)).json()).toEqual({ has_ended: true })
+    expect(on.server.revoked).toEqual(['refresh-1'])
   })
 
   it('works when Grotti does not answer, and when nothing is connected', async () => {

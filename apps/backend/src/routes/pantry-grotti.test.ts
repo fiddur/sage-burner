@@ -29,6 +29,7 @@ import { registerPantryRoutes } from './pantry.ts'
 
 const SESSION = { secret: 'p'.repeat(40), now, ttlSeconds: 3600 }
 
+let is_late = false
 let kitchen: Kitchen
 let fake: FakeGrotti
 let app: FastifyInstance
@@ -41,6 +42,8 @@ const linkTo = (): GrottiLink => {
     working: async () => (keepsPantry(await grottiSettingFor(kitchen.db)) ? at : undefined),
     refresh: async () => {
       if (keepsPantry(await grottiSettingFor(kitchen.db))) await syncPantry(kitchen.work(at))
+
+      return !is_late
     },
   }
 }
@@ -81,6 +84,7 @@ const roomNamed = (name: string) => {
 const BY = () => ({ id: kim.id, name: 'Kim' })
 
 beforeEach(async () => {
+  is_late = false
   kitchen = openKitchen()
   fake = createFakeGrotti()
   const id = kitchen.person('Kim')
@@ -127,6 +131,16 @@ describe('reading the pantry that Grotti keeps', () => {
         ],
       },
     ])
+  })
+
+  it('says so when Grotti took too long to answer', async () => {
+    kitchen.item('Rice')
+    await move()
+    is_late = true
+
+    const answer = pantryListResponseSchema.parse((await send('GET', '/api/pantry')).json())
+    expect(answer.grotti?.trouble).toBe('unreachable')
+    expect(answer.items).toHaveLength(1)
   })
 
   it('says every amount also when they cannot be added up', async () => {
@@ -385,7 +399,7 @@ describe('where a thing is', () => {
     holds({ amount: 1, unit: 'kg' }, { amount: 2, unit: 'pkt' })
     const refused = await send('PUT', `/api/pantry/${rice.id}/places/${cellar.id}`, { spot: 'R4' })
     expect(refused.statusCode).toBe(409)
-    expect(refused.json()).toMatchObject({ error: 'grotti_refused' })
+    expect(refused.json()).toMatchObject({ error: 'count_first' })
     expect(written()).toHaveLength(1)
   })
 

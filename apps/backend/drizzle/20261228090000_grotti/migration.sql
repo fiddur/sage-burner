@@ -18,6 +18,8 @@ CREATE TABLE `grotti_setting` (
 	`id` text PRIMARY KEY NOT NULL,
 	`address` text NOT NULL,
 	`client_id` text NOT NULL,
+	`redirect_uri` text NOT NULL,
+	`connection_id` text NOT NULL,
 	`access_token` text NOT NULL,
 	`refresh_token` text NOT NULL,
 	`expires_at` text NOT NULL,

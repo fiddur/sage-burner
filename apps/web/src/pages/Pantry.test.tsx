@@ -226,6 +226,20 @@ describe('the pantry page', () => {
     await waitFor(() => expect(setPantryStock).toHaveBeenCalledWith('p-1', { amount: 2.5, level: 'some' }))
   })
 
+  it('puts back the amount when a browser cannot read what was typed', async () => {
+    const setPantryStock = vi.fn<PantryApi['setPantryStock']>()
+    renderPage(stub({ setPantryStock }, [thing({ stock_amount: 1, stock_level: 'some' })]))
+    await counting()
+
+    const amount = screen.getByLabelText('How much Oatmeal, in kg')
+    Object.defineProperty(amount, 'validity', { value: { badInput: true } })
+    fireEvent.input(amount, { target: { value: '' } })
+    fireEvent.blur(amount)
+
+    expect(setPantryStock).not.toHaveBeenCalled()
+    await waitFor(() => expect(amount).toHaveProperty('value', '1'))
+  })
+
   it('says who counted it and when', async () => {
     renderPage(
       stub({}, [
@@ -319,10 +333,20 @@ describe('the pantry page', () => {
     fireEvent.input(screen.getByLabelText('Name, for Oatmeal'), { target: { value: 'Oats' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
+    await waitFor(() => expect(updatePantryItem).toHaveBeenCalledWith('p-1', { name: 'Oats' }))
+  })
+
+  it('confirms the kind, the unit and the allergies of a thing that nobody has looked at', async () => {
+    const updatePantryItem = vi.fn(() => Promise.resolve({ item: thing() }))
+    renderPage(stub({ updatePantryItem }, [thing({ unchecked: true })]), ADMIN)
+    await counting()
+
+    fireEvent.click(screen.getByLabelText('Edit Oatmeal'))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
     await waitFor(() =>
       expect(updatePantryItem).toHaveBeenCalledWith('p-1', {
         kind: 'breakfast',
-        name: 'Oats',
         unit: 'kg',
         allergy_item_ids: [],
       }),
@@ -337,6 +361,7 @@ describe('the pantry page', () => {
     await counting()
 
     fireEvent.click(screen.getByLabelText('Edit Oatmeal'))
+    fireEvent.input(screen.getByLabelText('Name, for Oatmeal'), { target: { value: 'Porridge' } })
     fireEvent.input(screen.getByLabelText('Which box in the Hallway, for Oatmeal'), {
       target: { value: 'R9' },
     })
@@ -822,11 +847,7 @@ describe('taking inventory one room at a time', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(removePantrySpot.mock.calls).toEqual([['p-1', 'pl-3']]))
-    expect(updatePantryItem).toHaveBeenCalledWith('p-1', {
-      kind: 'breakfast',
-      unit: 'kg',
-      allergy_item_ids: [],
-    })
+    expect(updatePantryItem).not.toHaveBeenCalled()
   })
 
   it('leaves the ordinary list alone where no room is chosen', async () => {
@@ -919,7 +940,7 @@ describe('promoting a special buy', () => {
 
   it('asks what each line becomes before saving, once the unit has been changed', async () => {
     const addPantryItem = vi.fn<PantryApi['addPantryItem']>(() =>
-      Promise.resolve({ item: thing({ id: 'p-9', name: 'Saffron, 1 g sachets' }) }),
+      Promise.resolve({ item: thing({ id: 'p-9', name: 'Saffron, 1 g sachets', unit: 'g' }) }),
     )
     renderPage(promoting({ addPantryItem }), ADMIN)
 
@@ -940,7 +961,7 @@ describe('promoting a special buy', () => {
 
   it('sends what was typed against each line, an emptied box meaning no amount', async () => {
     const addPantryItem = vi.fn<PantryApi['addPantryItem']>(() =>
-      Promise.resolve({ item: thing({ id: 'p-9', name: 'Saffron, 1 g sachets' }) }),
+      Promise.resolve({ item: thing({ id: 'p-9', name: 'Saffron, 1 g sachets', unit: 'g' }) }),
     )
     const adoptSpecialBuy = vi.fn<PantryApi['adoptSpecialBuy']>(() => Promise.resolve({ adopted: 3 }))
     renderPage(promoting({ addPantryItem, adoptSpecialBuy }), ADMIN)
@@ -979,6 +1000,43 @@ describe('promoting a special buy', () => {
     expect(await screen.findByText('3 lines now point at the pantry.')).toBeTruthy()
   })
 
+  const WEIGHED: SpecialBuy = {
+    ...SAFFRON,
+    unit: 'g',
+    lines: LINES.map((line) => ({ ...line, amount: line.amount === null ? null : 500 })),
+  }
+
+  it('turns the amounts into the unit of a thing that was in Grotti already', async () => {
+    const addPantryItem = () => Promise.resolve({ item: thing({ id: 'p-9', name: 'Saffron', unit: 'kg' }) })
+    const adoptSpecialBuy = vi.fn<PantryApi['adoptSpecialBuy']>(() => Promise.resolve({ adopted: 3 }))
+    renderPage(promoting({ addPantryItem, adoptSpecialBuy }, [WEIGHED]), ADMIN)
+
+    fireEvent.click(await screen.findByLabelText('Promote Saffron, 1 g sachets to the pantry'))
+    fireEvent.click(screen.getByRole('button', { name: 'Add it' }))
+
+    await waitFor(() =>
+      expect(adoptSpecialBuy).toHaveBeenCalledWith('p-9', {
+        name: 'Saffron, 1 g sachets',
+        unit: 'g',
+        amounts: Object.fromEntries(LINES.map(({ id, amount }) => [id, amount === null ? null : 0.5])),
+      }),
+    )
+  })
+
+  it('leaves the lines alone, and says so, when their amounts cannot be turned into it', async () => {
+    const addPantryItem = () => Promise.resolve({ item: thing({ id: 'p-9', name: 'Saffron', unit: 'pkt' }) })
+    const adoptSpecialBuy = vi.fn<PantryApi['adoptSpecialBuy']>()
+    renderPage(promoting({ addPantryItem, adoptSpecialBuy }, [WEIGHED]), ADMIN)
+
+    fireEvent.click(await screen.findByLabelText('Promote Saffron, 1 g sachets to the pantry'))
+    fireEvent.click(screen.getByRole('button', { name: 'Add it' }))
+
+    expect(
+      await screen.findByText(/already as “Saffron”, counted in pkt, and g cannot be turned/),
+    ).toBeTruthy()
+    expect(adoptSpecialBuy).not.toHaveBeenCalled()
+  })
+
   it('comes back from the step with what was filled in still there', async () => {
     renderPage(promoting(), ADMIN)
 
@@ -997,7 +1055,8 @@ describe('promoting a special buy', () => {
     const adoptSpecialBuy = vi.fn<PantryApi['adoptSpecialBuy']>(() => Promise.resolve({ adopted: 3 }))
     renderPage(
       promoting({
-        addPantryItem: () => Promise.resolve({ item: thing({ id: 'p-9', name: 'Saffron, 1 g sachets' }) }),
+        addPantryItem: () =>
+          Promise.resolve({ item: thing({ id: 'p-9', name: 'Saffron, 1 g sachets', unit: 'sachets' }) }),
         adoptSpecialBuy,
       }),
       ADMIN,
@@ -1066,7 +1125,8 @@ describe('promoting a special buy', () => {
     const adoptSpecialBuy = vi.fn<PantryApi['adoptSpecialBuy']>(() => Promise.resolve({ adopted: 3 }))
     renderPage(
       promoting({
-        addPantryItem: () => Promise.resolve({ item: thing({ id: 'p-9', name: 'Saffron, 1 g sachets' }) }),
+        addPantryItem: () =>
+          Promise.resolve({ item: thing({ id: 'p-9', name: 'Saffron, 1 g sachets', unit: 'sachets' }) }),
         adoptSpecialBuy,
       }),
       ADMIN,

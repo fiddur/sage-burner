@@ -28,6 +28,8 @@ import { CannotEat } from './CannotEat.tsx'
 import { ErrorText } from './ErrorText.tsx'
 import { GrottiTroubleNote } from './GrottiTroubleNote.tsx'
 
+export type PuttingAway = Omit<ShoppingPutAway, 'seen'>
+
 export type Things = ReadonlyMap<string, EventPantryItem>
 
 export const thingFor = (item: ShoppingItem, things: Things): EventPantryItem | undefined =>
@@ -81,7 +83,7 @@ export const GrottiList = ({
   busy: boolean
   onTick: (item: ShoppingItem, ticked: boolean) => void
   onClear: (itemIds: string[]) => void
-  onPutAway: (putting: ShoppingPutAway, done: () => void) => void
+  onPutAway: (putting: PuttingAway, done: () => void) => void
 }) => {
   const [showingHome, setShowingHome] = useState(false)
   const phone = usePhone()
@@ -267,7 +269,7 @@ const Cart = ({
   off: boolean
   onTick: RowsProps['onTick']
   onClear: (itemIds: string[]) => void
-  onPutAway: (putting: ShoppingPutAway, done: () => void) => void
+  onPutAway: (putting: PuttingAway, done: () => void) => void
 }) => {
   const [putting, setPutting] = useState<string | undefined>(undefined)
 
@@ -358,7 +360,7 @@ const PutAway = ({
   places: readonly PantryPlace[]
   off: boolean
   onCancel: () => void
-  onSave: (putting: ShoppingPutAway) => void
+  onSave: (putting: PuttingAway) => void
 }) => {
   const [start] = useState(() => startingWith(item, thing?.unit))
   const [placeId, setPlaceId] = useState(thing?.places[0]?.place_id ?? '')

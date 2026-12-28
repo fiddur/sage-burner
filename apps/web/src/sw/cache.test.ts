@@ -7,7 +7,9 @@ import {
   CACHED_AT,
   cachedAt,
   cacheFor,
+  holdsReads,
   isOutdated,
+  isSigningOut,
   planFor,
   SHELL_CACHE,
   stamped,
@@ -94,6 +96,25 @@ describe('what the worker does with a request', () => {
 
 const answered = (contentType: string, init: { status?: number } = {}) =>
   new Response('body', { status: init.status ?? 200, headers: { 'content-type': contentType } })
+
+describe('signing out', () => {
+  const { method, path } = apiRoutes.logout
+  const url = `${ORIGIN}${path()}`
+
+  it('is known by its request, whichever version of the page sends it', () => {
+    expect(isSigningOut({ method, url }, ORIGIN)).toBe(true)
+    expect(isSigningOut({ method: 'GET', url }, ORIGIN)).toBe(false)
+    expect(isSigningOut({ method, url: `${ORIGIN}${apiRoutes.login.path()}` }, ORIGIN)).toBe(false)
+    expect(isSigningOut({ method, url: `https://elsewhere.example${path()}` }, ORIGIN)).toBe(false)
+  })
+
+  it('drops everything read from the API, also what an earlier page put back', () => {
+    expect([API_CACHE, 'sage-burner-api-v1', SHELL_CACHE, 'another-app-v1'].filter(holdsReads)).toEqual([
+      API_CACHE,
+      'sage-burner-api-v1',
+    ])
+  })
+})
 
 describe('what an earlier version kept', () => {
   it('is dropped when it was read from the API, and nothing else is', () => {

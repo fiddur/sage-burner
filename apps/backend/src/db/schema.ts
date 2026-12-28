@@ -1360,6 +1360,8 @@ export const grottiSetting = sqliteTable(
     id: text('id').notNull(),
     address: text('address').notNull(),
     client_id: text('client_id').notNull(),
+    redirect_uri: text('redirect_uri').notNull(),
+    connection_id: text('connection_id').notNull(),
     access_token: text('access_token').notNull(),
     refresh_token: text('refresh_token').notNull(),
     expires_at: text('expires_at').notNull(),

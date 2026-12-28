@@ -129,6 +129,17 @@ describe('connecting Grotti', () => {
     expect(assign).not.toHaveBeenCalled()
   })
 
+  it('says that nothing answered there', async () => {
+    const said = 'Grotti cannot be reached just now, so nothing was changed. Try again in a while.'
+    renderPage(
+      stub(NOTHING, { connectGrotti: () => Promise.reject(apiError(503, 'grotti_unreachable', said)) }),
+    )
+    await connect('https://groti.example.org')
+
+    expect(await screen.findByText(/No Grotti answered at that address/)).toBeTruthy()
+    expect(assign).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['failed', /Grotti did not answer as it should/],
     ['missing-rights', /the lists, the pantry and acting for people/],

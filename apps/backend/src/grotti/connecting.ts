@@ -1,4 +1,5 @@
 import { and, eq, gt, lt } from 'drizzle-orm'
+import { randomUUID } from 'node:crypto'
 
 import type { Database } from '../db/index.ts'
 import type { GrottiTokens } from './oauth.ts'
@@ -51,6 +52,7 @@ export const spendState = async (db: Database, now: Date, state: string): Promis
 export interface Connected {
   address: string
   client_id: string
+  redirect_uri: string
   tokens: GrottiTokens
   account_id: string
   households: readonly { id: string; name: string }[]
@@ -85,6 +87,8 @@ export const saveConnection = (
   const row = {
     address: made.address,
     client_id: made.client_id,
+    redirect_uri: made.redirect_uri,
+    connection_id: randomUUID(),
     ...made.tokens,
     household_id: only?.id ?? null,
     household_name: only?.name ?? null,
@@ -103,10 +107,10 @@ export const saveConnection = (
     db.transaction((tx) => {
       if (kept === undefined) {
         tx.delete(grottiList).run()
+        tx.update(pantryItem).set({ grotti_seq: 0 }).run()
       } else {
         tx.update(grottiList).set({ sent_hash: null, gone_at: null }).run()
       }
-      tx.update(pantryItem).set({ grotti_seq: 0 }).run()
 
       tx.insert(grottiSetting)
         .values({ id: INSTALLATION_ID, ...row })

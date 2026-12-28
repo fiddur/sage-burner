@@ -192,6 +192,8 @@ export const openKitchen = () => {
           id: INSTALLATION_ID,
           address: 'https://grotti.example',
           client_id: 'client',
+          redirect_uri: 'https://burn.example/api/admin/grotti/callback',
+          connection_id: 'first',
           access_token: 'access',
           refresh_token: 'refresh',
           expires_at: NOW,

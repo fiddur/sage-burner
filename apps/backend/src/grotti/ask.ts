@@ -63,8 +63,8 @@ export const createGrottiAsk = ({
 }): Ask => {
   let renewing: Promise<unknown> = Promise.resolve()
 
-  const still = ({ client_id }: GrottiSetting) =>
-    and(eq(grottiSetting.id, INSTALLATION_ID), eq(grottiSetting.client_id, client_id))
+  const still = ({ connection_id }: GrottiSetting) =>
+    and(eq(grottiSetting.id, INSTALLATION_ID), eq(grottiSetting.connection_id, connection_id))
 
   const noteStopped = (setting: GrottiSetting) =>
     db.update(grottiSetting).set({ trouble: 'stopped' }).where(still(setting))

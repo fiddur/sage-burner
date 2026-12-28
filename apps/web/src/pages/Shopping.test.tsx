@@ -648,6 +648,7 @@ describe('a list kept in Grotti', () => {
     read_at: '2026-07-31T10:10:00.000Z',
     trouble: null,
     gone: false,
+    seen: 41,
     items: [
       wanted(),
       wanted({ id: 'g-2', name: 'Rice', pantry_item_id: 'p-2', enough: true, to_buy: [] }),
@@ -710,11 +711,11 @@ describe('a list kept in Grotti', () => {
     renderPage(withList({}, { tickShoppingItem, untickShoppingItem }))
 
     fireEvent.click(await screen.findByLabelText('Bought Oatmeal'))
-    await waitFor(() => expect(tickShoppingItem).toHaveBeenCalledWith('e-1', 'g-1'))
+    await waitFor(() => expect(tickShoppingItem).toHaveBeenCalledWith('e-1', 'g-1', { seen: 41 }))
     await waitFor(() => expect(screen.getByLabelText('Bought Salt')).toHaveProperty('disabled', false))
 
     fireEvent.click(screen.getByLabelText('Bought Salt'))
-    await waitFor(() => expect(untickShoppingItem).toHaveBeenCalledWith('e-1', 'g-3'))
+    await waitFor(() => expect(untickShoppingItem).toHaveBeenCalledWith('e-1', 'g-3', { seen: 41 }))
   })
 
   it('says who has what in the cart', async () => {
@@ -744,6 +745,7 @@ describe('a list kept in Grotti', () => {
         place_id: 'pl-2',
         amount: 2.5,
         unit: 'kg',
+        seen: 41,
       }),
     )
     await waitFor(() => expect(screen.queryByRole('form', { name: 'Put away Salt' })).toBeNull())
@@ -768,6 +770,7 @@ describe('a list kept in Grotti', () => {
         place_id: null,
         amount: null,
         unit: 'pkt',
+        seen: 41,
       }),
     )
   })
@@ -793,7 +796,9 @@ describe('a list kept in Grotti', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Clear without counting' }))
 
-    await waitFor(() => expect(clearShopping).toHaveBeenCalledWith('e-1', { item_ids: ['g-3', 'g-4'] }))
+    await waitFor(() =>
+      expect(clearShopping).toHaveBeenCalledWith('e-1', { item_ids: ['g-3', 'g-4'], seen: 41 }),
+    )
   })
 
   it('says how old it is when Grotti cannot be reached', async () => {

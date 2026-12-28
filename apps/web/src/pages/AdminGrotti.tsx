@@ -55,10 +55,15 @@ const Outcome = ({ outcome, connected }: { outcome: string | undefined; connecte
   ) : null
 }
 
-const badAddress = (failure: unknown): string =>
-  isApiError(failure) && failure.status === 400
-    ? 'Grotti cannot be connected at that address. Write it like https://grotti.example.org.'
+const badAddress = (failure: unknown): string => {
+  if (isApiError(failure) && failure.status === 400) {
+    return 'Grotti cannot be connected at that address. Write it like https://grotti.example.org.'
+  }
+
+  return isApiError(failure) && failure.code === 'grotti_unreachable'
+    ? 'No Grotti answered at that address. Look at how it is written, and that Grotti is running.'
     : errorMessage(failure, 'Could not connect to Grotti.')
+}
 
 const isMoving = (connection: GrottiConnection | null | undefined): boolean =>
   connection?.state === 'moving' && connection.move.running

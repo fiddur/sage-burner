@@ -497,6 +497,64 @@ describe('moving what an earlier connection left', () => {
     ])
   })
 
+  describe('when it was connected before', () => {
+    const amounts = [{ amount: 5, unit: 'kg' }]
+    const COUNT = { level: 'some' as const, amount: 5, unit: 'kg' }
+    const stamp = { id: 'x', made_at: COUNTED, seen: 0 }
+
+    it('does not send a count again that Grotti has without a place since its room was taken away', async () => {
+      const cellar = kitchen.room('Cellar', { grotti_place_id: 'taken-away' })
+      const thing = fake.addThing('Rice')
+      fake.count(thing, { ...COUNT, place_id: null })
+      const rice = kitchen.item('Rice', {
+        grotti_thing_id: thing.id,
+        counts: [{ place_id: cellar.id, level: 'some', amounts, by_name: 'Kim', at: COUNTED }],
+      })
+      kitchen.put(rice.id, cellar.id)
+
+      await move()
+
+      expect(stockIn('Rice')).toMatchObject([
+        { amounts },
+        { place: 'Cellar', level: 'not_counted', amounts: [] },
+      ])
+    })
+
+    it('does not send a count again without a place when its room was taken off the thing here', async () => {
+      const thing = fake.addThing('Rice')
+      const place_id = fake.addPlace('Cellar').id
+      fake.count(thing, { ...COUNT, place_id, change: stamp })
+      const cellar = kitchen.room('Cellar', { grotti_place_id: place_id })
+      kitchen.item('Rice', {
+        grotti_thing_id: thing.id,
+        counts: [{ place_id: cellar.id, level: 'some', amounts, by_name: 'Kim', at: COUNTED }],
+      })
+
+      await move()
+
+      expect(stockIn('Rice')).toMatchObject([{ place: 'Cellar', amounts }])
+    })
+
+    it('sends a count that was made in another room since', async () => {
+      const thing = fake.addThing('Rice')
+      const place_id = fake.addPlace('Cellar').id
+      fake.count(thing, { ...COUNT, place_id, change: stamp })
+      const hallway = kitchen.room('Hallway')
+      const rice = kitchen.item('Rice', {
+        grotti_thing_id: thing.id,
+        counts: [{ place_id: hallway.id, level: 'some', amounts, by_name: 'Kim', at: NOW }],
+      })
+      kitchen.put(rice.id, hallway.id)
+
+      await move()
+
+      expect(stockIn('Rice')).toMatchObject([
+        { place: 'Cellar', amounts },
+        { place: 'Hallway', amounts },
+      ])
+    })
+  })
+
   it('links a room to the one it added, also when somebody adds another at the same time', async () => {
     const cellar = kitchen.room('Cellar')
 

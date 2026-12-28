@@ -25,6 +25,8 @@ export const givens = (db: Database) => {
       id: INSTALLATION_ID,
       address: GROTTI_ADDRESS,
       client_id: 'app_0',
+      redirect_uri: 'https://burn.example/api/admin/grotti/callback',
+      connection_id: 'first',
       access_token: 'access-1',
       refresh_token: 'refresh-1',
       expires_at: '2036-01-01T00:00:00.000Z',
@@ -32,6 +34,7 @@ export const givens = (db: Database) => {
       household_name: 'The house',
       connected_at: MADE,
       moved_at: MADE,
+      seen: 1,
       ...over,
     })
   }

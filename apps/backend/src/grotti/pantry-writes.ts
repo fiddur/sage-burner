@@ -13,6 +13,7 @@ import { pantryItem, pantryItemPlace, pantryPlace } from '../db/schema.ts'
 import { bringStock, bringThings, itemsToBring, thingsIn } from './bringing.ts'
 import { applyThings, applyThingsIn, itemsOf, linkItem, saysItIsNotThere, takeOutOfPlace } from './copy.ts'
 import { heldCount, totalsOf } from './counts.ts'
+import { COUNT_FIRST } from './refusal.ts'
 
 export interface PantryWriting extends GrottiWork {
   by: ActingFor
@@ -24,7 +25,7 @@ type Written = Refusal | { ok: true; item_id: string }
 
 const NOT_FOUND: Refusal = { ok: false, why: 'refused', status: 404, code: 'not_found' }
 
-const CANNOT_BE_SAID: Refusal = { ok: false, why: 'refused', status: 409, code: 'conflict' }
+const CANNOT_BE_SAID: Refusal = { ok: false, why: 'refused', status: 409, code: COUNT_FIRST }
 
 const UNREADABLE: Refusal = { ok: false, why: 'unreachable' }
 

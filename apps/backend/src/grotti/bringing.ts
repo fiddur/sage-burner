@@ -99,12 +99,12 @@ const countedEach = (item: Bringing): Counted[] =>
   item.counts.flatMap(({ place_id, level, amounts, by_name, at }) => {
     if (level === null) return []
 
-    const where = whereIn(item.rooms.find((room) => room.place_id === place_id))
+    const room = item.rooms.find((one) => one.place_id === place_id)
     const amount = amountOf(amounts, item.unit)
 
     return [
       {
-        counting: { ...where, level, ...amount },
+        counting: { ...whereIn(room), level, ...amount },
         loses_amounts: amount === undefined,
         by: saidBy(by_name),
         made_at: at ?? item.created_at,
@@ -145,6 +145,24 @@ const isNewsTo = (row: GrottiStock | undefined, { loses_amounts, made_at }: Coun
   return !loses_amounts && Date.parse(made_at) > Date.parse(last.at)
 }
 
+const isCountedElsewhere = (
+  { grotti_thing_id }: Bringing,
+  thing: GrottiThing,
+  { counting: { level, place_id }, made_at }: Counted,
+): boolean => {
+  if (level === 'out' || grotti_thing_id === null || !isCalled(thing, grotti_thing_id)) return false
+
+  const counted = Date.parse(made_at)
+
+  return thing.stock
+    .filter((row) => row.place_id !== place_id)
+    .some((row) => {
+      const last = Date.parse(lastDone(row)?.at ?? '')
+
+      return last === counted || (row.place_id === null && last > counted)
+    })
+}
+
 const isMissingSpot = (row: GrottiStock | undefined, spot: string): boolean =>
   row === undefined || (spot !== '' && row.spot === '' && row.used_up === null)
 
@@ -173,6 +191,7 @@ export const bringStock = async (
     const { spot = '', ...counting } = counted.counting
     const row = rowIn(latest, counting.place_id)
     if (!isNewsTo(row, counted)) continue
+    if (row === undefined && isCountedElsewhere(item, thing, counted)) continue
 
     const isOurs = isMissingSpot(row, spot)
     const refused = await send({ ...counting, ...(isOurs ? { spot } : {}) }, counted.by, counted.made_at)

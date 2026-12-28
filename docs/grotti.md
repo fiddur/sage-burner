@@ -62,10 +62,21 @@ replaces is a count that is older than the one here.
 - A thing that came from Grotti is marked **New from Grotti** until an admin has said its
   kind, its unit and what it contains. An allergy warning cannot be given for a thing nobody
   has tagged, and the page must not look as if it had been.
-- **If Grotti is put back to an older copy**, its change number is lower than the highest one
-  seen here. Then nothing here is removed, and the pantry moves again by itself, which hides
-  the pages for as long as that takes. What was removed in Grotti after that copy was made
-  comes back.
+- A move that was cut off goes on by itself, tried again every minute, unless the connection
+  has stopped.
+- Two things here that are one in Grotti become one count there, the latest of them.
+- Which count is newer is decided by when each was made, so the clocks of the two servers have
+  to agree.
+
+### When Grotti is put back to an older copy
+
+It is noticed when its change number is lower than the highest one seen here, or when a thing
+that is linked here is older there than here, or unknown there. Then nothing here is removed,
+and the pantry moves again by itself, which hides the pages for as long as that takes. Newer
+counts, what the burns need and **Need more** are sent again. Names, notes and spots follow
+the older copy, and what was removed in Grotti after that copy was made comes back. A room
+that was removed in Grotti after the copy was made can be counted twice, so look at what
+stood there.
 
 ## A copy is kept here
 
@@ -92,11 +103,16 @@ here as before.
 - **Writing a spot also confirms the count** of the thing in that room, in the name of
   whoever wrote it. Grotti takes a spot only together with a count, so the count is read right
   before, and nothing is written when it cannot be.
+- A thing with several amounts that do not add up, such as 500 g and 2 packets, has to be
+  counted before its spot can be written, since a count has one amount.
 - **✕ on a thing in a room** says it is out there. Grotti has no way to say that a thing no
   longer belongs in a room. A thing that is out everywhere and has no spot is shown as out,
   without a room.
-- **Saving the form of a thing** sends the name, the note and the rooms only where they were
-  changed, so that it does not undo what somebody else has done meanwhile.
+- **Saving the form of a thing** sends only what was changed, so that it does not undo what
+  somebody else has done meanwhile. For a thing that is **New from Grotti** the kind, the unit
+  and the allergies are always sent, since saving them is what says they are right.
+- **Promoting something written on sittings** that Grotti has already, in another unit, turns
+  the amounts into that unit. Where they cannot be, the lines are left as they are.
 
 ## What a burn needs
 
@@ -141,7 +157,9 @@ chosen where it is the same household.
 
 **Disconnect Grotti** hides the pages and keeps the copy, with the counts as they were last
 read. The list and what was on it stay in Grotti. When Grotti cannot be told, the page says so,
-and the connection has to be ended there too.
+and the connection has to be ended there too. Connecting to the same address again goes on as
+the same app in Grotti. If Grotti has been put back to an older copy meanwhile, an old
+connection may be left there to end by hand.
 
 ## In the code
 

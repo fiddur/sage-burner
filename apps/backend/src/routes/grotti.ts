@@ -20,6 +20,7 @@ import { and, asc, eq, gte, isNull } from 'drizzle-orm'
 
 import type { GuardDeps } from '../auth/guards.ts'
 import type { Config } from '../config.ts'
+import type { Answer } from '../grotti/api.ts'
 import type { GrottiHttp } from '../grotti/http.ts'
 import type { Grotti } from '../grotti/service.ts'
 import type { GrottiSetting } from '../grotti/setting.ts'
@@ -37,10 +38,10 @@ import {
   tieList,
 } from '../grotti/connecting.ts'
 import { grottiAddressOf } from '../grotti/http.ts'
-import { authorizeUrl, exchangeCode, registerApp, revoke } from '../grotti/oauth.ts'
+import { authorizeUrl, exchangeCode, isAppStillKnown, registerApp, revoke } from '../grotti/oauth.ts'
 import { sendRefusal } from '../grotti/refusal.ts'
 import { LIST_WAIT_MS, TROUBLED_WAIT_MS, within } from '../grotti/service.ts'
-import { grottiSettingFor, hasNeededRights, keepsPantry } from '../grotti/setting.ts'
+import { grottiSettingFor, hasNeededRights, keepsPantry, troubleOf } from '../grotti/setting.ts'
 import { bodyOf, noStore, sendError } from '../http.ts'
 import { originOf } from '../shell.ts'
 import { openEventNow, todayIso } from './events.ts'
@@ -131,7 +132,7 @@ export const registerGrottiRoutes = (
     return {
       address: setting.address,
       read_at: setting.read_at,
-      trouble: (await grottiSettingFor(db))?.trouble ?? null,
+      trouble: troubleOf(await grottiSettingFor(db), state !== 'choosing' || households !== undefined),
       state,
       household: household_id === null ? null : { id: household_id, name: household_name ?? '' },
       households: households?.ok === true ? households.value.map(({ id, name }) => ({ id, name })) : [],
@@ -163,6 +164,15 @@ export const registerGrottiRoutes = (
     return await current()
   })
 
+  const appFor = async (address: string, redirect_uri: string): Promise<Answer<string>> => {
+    const before = await grottiSettingFor(db)
+    const isSameApp = before?.address === address && before.redirect_uri === redirect_uri
+
+    return isSameApp && (await isAppStillKnown(http, before))
+      ? { ok: true, value: before.client_id }
+      : await registerApp(http, address, redirect_uri)
+  }
+
   app.post(apiRoutes.connectGrotti.fastify, async (request, reply) => {
     void noStore(reply)
 
@@ -175,13 +185,13 @@ export const registerGrottiRoutes = (
     if (address === undefined || origin === undefined) return sendError(reply, 400)
 
     const redirect_uri = `${origin}${apiRoutes.finishGrotti.path()}`
-    const registered = await registerApp(http, address, redirect_uri)
-    if (!registered.ok) return sendRefusal(reply, registered)
+    const asking = await appFor(address, redirect_uri)
+    if (!asking.ok) return sendRefusal(reply, asking)
 
     const started = await mintState(db, now(), {
       account_id: viewer.account_id,
       address,
-      client_id: registered.value,
+      client_id: asking.value,
       redirect_uri,
     })
     void reply.header('set-cookie', nonceCookie(started.nonce, GROTTI_STATE_TTL_SECONDS))
@@ -223,6 +233,7 @@ export const registerGrottiRoutes = (
     saveConnection(db, now(), before, {
       address,
       client_id,
+      redirect_uri,
       tokens,
       account_id,
       households: households.value,
@@ -281,7 +292,7 @@ export const registerGrottiRoutes = (
       .where(
         and(
           eq(grottiSetting.id, INSTALLATION_ID),
-          eq(grottiSetting.client_id, setting.client_id),
+          eq(grottiSetting.connection_id, setting.connection_id),
           isNull(grottiSetting.moved_at),
         ),
       )
@@ -300,10 +311,7 @@ export const registerGrottiRoutes = (
     void noStore(reply)
 
     const setting = await grottiSettingFor(db)
-    const has_ended =
-      setting === undefined ||
-      setting.trouble === 'stopped' ||
-      (await revoke(http, setting.address, setting.refresh_token))
+    const has_ended = setting === undefined || (await revoke(http, setting.address, setting.refresh_token))
     forgetConnection(db)
 
     return { has_ended } satisfies GrottiDisconnectResponse

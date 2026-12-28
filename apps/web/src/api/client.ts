@@ -142,6 +142,10 @@ const grottiMessages: ReadonlyMap<string, string> = new Map([
   ['grotti_unreachable', 'Grotti did not answer, so this may not have been saved. Look again in a while.'],
   ['grotti_stopped', 'The connection to Grotti has stopped. An organiser has to connect it again.'],
   ['grotti_refused', 'Grotti did not allow that.'],
+  [
+    'count_first',
+    'There are several amounts of this that do not add up. Count it there first, and then say which box.',
+  ],
   ['kept_in_grotti', 'Rooms are kept in Grotti now. Change them there.'],
 ] satisfies [ErrorCode, string][])
 
@@ -876,14 +880,16 @@ export const createApiClient = (doFetch: typeof fetch = globalThis.fetch, { onRe
         body,
       }),
 
-    tickShoppingItem: (eventId: string, itemId: string) =>
+    tickShoppingItem: (eventId: string, itemId: string, body: BodyOf<'tickShoppingItem'>) =>
       request<undefined>(apiRoutes.tickShoppingItem.path(eventId, itemId), {
         method: apiRoutes.tickShoppingItem.method,
+        body,
       }),
 
-    untickShoppingItem: (eventId: string, itemId: string) =>
+    untickShoppingItem: (eventId: string, itemId: string, body: BodyOf<'untickShoppingItem'>) =>
       request<undefined>(apiRoutes.untickShoppingItem.path(eventId, itemId), {
         method: apiRoutes.untickShoppingItem.method,
+        body,
       }),
 
     clearShopping: (eventId: string, body: BodyOf<'clearShopping'>) =>

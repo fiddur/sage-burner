@@ -91,12 +91,15 @@ export const shoppingItemSchema = z.object({
 })
 export type ShoppingItem = z.infer<typeof shoppingItemSchema>
 
+const seenSchema = z.int().min(0)
+
 export const shoppingListSchema = z.object({
   name: z.string(),
   url: z.url(),
   read_at: dateTimeSchema.nullable(),
   trouble: z.enum(grottiTroubles).nullable(),
   gone: z.boolean(),
+  seen: seenSchema,
   items: z.array(shoppingItemSchema),
   ticked_before: z.array(z.string()),
 })
@@ -113,7 +116,12 @@ export const buyingForSchema = z
   .strict()
 export type BuyingFor = z.infer<typeof buyingForSchema>
 
-export const shoppingClearSchema = z.object({ item_ids: z.array(grottiIdSchema).min(1).max(1000) }).strict()
+export const shoppingTickSchema = z.object({ seen: seenSchema }).strict()
+export type ShoppingTick = z.infer<typeof shoppingTickSchema>
+
+export const shoppingClearSchema = z
+  .object({ item_ids: z.array(grottiIdSchema).min(1).max(1000), seen: seenSchema })
+  .strict()
 export type ShoppingClear = z.infer<typeof shoppingClearSchema>
 
 export const shoppingPutAwaySchema = z
@@ -122,6 +130,7 @@ export const shoppingPutAwaySchema = z
     place_id: idSchema.nullable(),
     amount: z.number().nonnegative().max(MOST_IN_GROTTI).nullable(),
     unit: nonEmptyText(MAX_GROTTI_UNIT),
+    seen: seenSchema,
   })
   .strict()
 export type ShoppingPutAway = z.infer<typeof shoppingPutAwaySchema>

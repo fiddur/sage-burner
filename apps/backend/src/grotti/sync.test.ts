@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { Kitchen } from './kitchen.testing.ts'
 
+import { grottiList } from '../db/schema.ts'
 import { createGrottiApi } from './api.ts'
 import { createFakeGrotti } from './fake.testing.ts'
 import { NOW, openKitchen } from './kitchen.testing.ts'
@@ -134,15 +135,78 @@ describe('reading what has changed in Grotti', () => {
     kitchen.put(rice.id, cellar.id, 'R2')
 
     const told = await sync(async (asking) =>
-      asking.path === PANTRY
-        ? await fake.ask(asking)
-        : { ok: true, value: { changes: [], seen: 2, more: false, start_over: true } },
+      asking.path.startsWith('/api/changes')
+        ? { ok: true, value: { changes: [], seen: 2, more: false, start_over: true } }
+        : await fake.ask(asking),
     )
 
     expect(told).toEqual({ ok: true, has_to_move_again: true })
     expect(kitchen.itemNow(rice.id)).toMatchObject({ withdrawn_at: null, grotti_seq: 0 })
     expect(kitchen.placesOf(rice.id)).toEqual([{ name: 'Cellar', spot: 'R2' }])
     expect(kitchen.setting()).toMatchObject({ seen: 0, highest_seen: 0, moved_at: null })
+  })
+})
+
+describe('when Grotti was put back to an older copy, and has had more changes than before since', () => {
+  const restored = { ok: true, has_to_move_again: true }
+
+  it('notices a thing that is older than it was', async () => {
+    fake.addPlace('Cellar')
+    const thing = fake.addThing('Rice')
+    fake.addThing('Oats')
+    kitchen.connect({ moved_at: NOW, highest_seen: 3 })
+    const rice = kitchen.item('Rice', { grotti_thing_id: thing.id, grotti_seq: thing.seq + 1 })
+
+    expect(await sync()).toEqual(restored)
+    expect(kitchen.itemNow(rice.id)).toMatchObject({ withdrawn_at: null, grotti_seq: 0 })
+  })
+
+  it('notices a thing that Grotti has never heard of', async () => {
+    fake.addThing('Oats')
+    fake.addThing('Salt')
+    kitchen.connect({ moved_at: NOW, highest_seen: 2 })
+    const rice = kitchen.item('Rice', { grotti_thing_id: 'thing-later', grotti_seq: 2 })
+
+    expect(await sync()).toEqual(restored)
+    expect(kitchen.itemNow(rice.id)).toMatchObject({ withdrawn_at: null })
+  })
+
+  it('does not take a thing that was removed for one it has never heard of', async () => {
+    const thing = fake.addThing('Rice')
+    const rice = kitchen.item('Rice', { grotti_thing_id: thing.id, grotti_seq: thing.seq })
+    await createGrottiApi(fake.ask).removeThing(thing.id, { id: 'elin', name: 'Elin' })
+    kitchen.connect({ moved_at: NOW, highest_seen: 1 })
+
+    expect(await sync()).toEqual({ ok: true })
+    expect(kitchen.itemNow(rice.id).withdrawn_at).not.toBeNull()
+  })
+
+  it('does not take what was counted while it read for something older', async () => {
+    const thing = fake.addThing('Rice')
+    kitchen.connect({ moved_at: NOW, highest_seen: 1 })
+    kitchen.item('Rice', { grotti_thing_id: thing.id, grotti_seq: thing.seq + 40 })
+
+    expect(await sync()).toEqual({ ok: true })
+  })
+
+  it('sends the shopping and what somebody needs more of again', async () => {
+    fake.addThing('Oats')
+    kitchen.connect({ moved_at: NOW, highest_seen: 500 })
+    const salt = kitchen.item('Salt', {
+      need_more_at: NOW,
+      need_more_list_id: 'list-1',
+      need_more_item_id: 'item-1',
+    })
+    kitchen.handle.db.insert(grottiList).values({ id: 'list-1', name: 'Food', sent_hash: 'sent' }).run()
+
+    await sync()
+
+    expect(kitchen.itemNow(salt.id)).toMatchObject({
+      need_more_at: NOW,
+      need_more_list_id: null,
+      need_more_item_id: 'item-1',
+    })
+    expect(kitchen.handle.db.select().from(grottiList).get()?.sent_hash).toBeNull()
   })
 })
 

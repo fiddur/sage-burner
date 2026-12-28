@@ -14,6 +14,7 @@ import type { Ref } from 'preact'
 
 import {
   bySpot,
+  converted,
   dayName,
   isPantryKind,
   MAX_OPTION_LABEL,
@@ -144,19 +145,24 @@ interface PantryEdit extends PantryDraft {
 }
 
 interface PantryChanges {
-  fields: Omit<PantryEdit, 'name' | 'note' | 'places'> & Partial<Pick<PantryEdit, 'name' | 'note'>>
+  fields: Partial<Omit<PantryEdit, 'places'>>
   put: Placing[]
   out: string[]
 }
 
+const hasSameTags = (tags: readonly { id: string }[], ids: readonly string[]): boolean =>
+  tags.length === ids.length && tags.every(({ id }) => ids.includes(id))
+
 export const changesIn = (
-  start: Pick<PantryItem, 'name' | 'note' | 'places'>,
-  { name, note, places, ...own }: PantryEdit,
+  start: Pick<PantryItem, 'allergies' | 'kind' | 'name' | 'note' | 'places' | 'unchecked' | 'unit'>,
+  { allergy_item_ids, kind, name, note, places, unit }: PantryEdit,
 ): PantryChanges => ({
   fields: {
-    ...own,
     ...(name === start.name ? {} : { name }),
     ...(note === start.note ? {} : { note }),
+    ...(kind === start.kind && !start.unchecked ? {} : { kind }),
+    ...(unit === start.unit && !start.unchecked ? {} : { unit }),
+    ...(hasSameTags(start.allergies, allergy_item_ids) && !start.unchecked ? {} : { allergy_item_ids }),
   },
   put: places.filter(({ place_id, spot }) => spotIn(start.places, place_id) !== spot),
   out: start.places
@@ -183,6 +189,27 @@ const writtenOn = (buy: SpecialBuy): string =>
 
 const adoptedSaid = (adopted: number): string =>
   `${adopted} line${adopted === 1 ? '' : 's'} now point${adopted === 1 ? 's' : ''} at the pantry.`
+
+const notAdoptedSaid = ({ name, unit }: Pick<PantryItem, 'name' | 'unit'>, wanted: string): string =>
+  `The pantry has this already as “${name}”, counted in ${unit}, and ${wanted} cannot be turned into that. Choose it on each sitting instead.`
+
+const amountsIn = (
+  counted: string,
+  unit: string,
+  { lines }: SpecialBuy,
+  typed: Readonly<Record<string, number | null>>,
+): Record<string, number | null> | undefined => {
+  if (sameUnit(counted, unit)) return typed
+
+  const there: [string, number | null | undefined][] = lines.map((line) => {
+    const amount = typed[line.id] ?? (Object.hasOwn(typed, line.id) ? null : line.amount)
+
+    return [line.id, amount === null ? null : converted({ amount, unit }, counted)]
+  })
+  const known = there.flatMap(([id, amount]) => (amount === undefined ? [] : [[id, amount] as const]))
+
+  return known.length === there.length ? Object.fromEntries(known) : undefined
+}
 
 const writtenAs = (line: SpecialBuyLine, unit: string): string =>
   line.amount === null ? 'to taste' : `${line.amount} ${unit}`
@@ -301,9 +328,10 @@ const PantryShown = ({ api }: { api: PantryApi }) => {
   }
 
   const save = async (itemId: string, { fields, put: wanted, out }: PantryChanges) => {
-    const { item } = await api.updatePantryItem(itemId, fields)
-    for (const { place_id, spot } of wanted) await api.putPantrySpot(item.id, place_id, { spot })
-    for (const placeId of out) await api.removePantrySpot(item.id, placeId)
+    const id =
+      Object.keys(fields).length === 0 ? itemId : (await api.updatePantryItem(itemId, fields)).item.id
+    for (const { place_id, spot } of wanted) await api.putPantrySpot(id, place_id, { spot })
+    for (const placeId of out) await api.removePantrySpot(id, placeId)
   }
 
   const put = () => {
@@ -333,12 +361,16 @@ const PantryShown = ({ api }: { api: PantryApi }) => {
       })
 
       if (promoting !== undefined) {
-        const moved = await api.adoptSpecialBuy(added.item.id, {
-          name: promoting.name,
-          unit: promoting.unit,
-          amounts: amountsFor(adjusting && !sameUnit(unit, promoting.unit), amounts),
-        })
-        setPromoted(adoptedSaid(moved.adopted))
+        const typed = amountsFor(adjusting && !sameUnit(unit, promoting.unit), amounts)
+        const there = amountsIn(added.item.unit, unit, promoting, typed)
+
+        if (there === undefined) {
+          setPromoted(notAdoptedSaid(added.item, unit))
+        } else {
+          const { name, unit: written } = promoting
+          const moved = await api.adoptSpecialBuy(added.item.id, { name, unit: written, amounts: there })
+          setPromoted(adoptedSaid(moved.adopted))
+        }
       }
 
       setDraft(BLANK)
@@ -1366,9 +1398,16 @@ const Amount = ({
   busy: boolean
   onAmount: (amount: number | null) => void
 }) => {
-  const [typed, setTyped] = useState(amount === null ? '' : String(amount))
+  const kept = amount === null ? '' : String(amount)
+  const [typed, setTyped] = useState(kept)
 
-  const save = () => {
+  const save = (field: HTMLInputElement) => {
+    if (field.validity.badInput) {
+      field.value = kept
+      setTyped(kept)
+      return
+    }
+
     const wanted = typed.trim() === '' ? null : Number(typed)
     if (wanted !== null && (Number.isNaN(wanted) || wanted < 0)) return
     if (wanted === amount) return
@@ -1387,11 +1426,11 @@ const Amount = ({
         disabled={busy}
         value={typed}
         onInput={(entered) => setTyped(entered.currentTarget.value)}
-        onBlur={save}
+        onBlur={(left) => save(left.currentTarget)}
         onKeyDown={(pressed) => {
           if (pressed.key === 'Enter') {
             pressed.preventDefault()
-            save()
+            save(pressed.currentTarget)
           }
         }}
       />

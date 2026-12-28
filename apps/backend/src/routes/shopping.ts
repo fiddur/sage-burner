@@ -1,7 +1,13 @@
 import type { ShoppingListResponse } from '@sage-burner/shared'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 
-import { apiRoutes, buyingForSchema, shoppingClearSchema, shoppingPutAwaySchema } from '@sage-burner/shared'
+import {
+  apiRoutes,
+  buyingForSchema,
+  shoppingClearSchema,
+  shoppingPutAwaySchema,
+  shoppingTickSchema,
+} from '@sage-burner/shared'
 import { eq } from 'drizzle-orm'
 import { randomUUID } from 'node:crypto'
 
@@ -14,7 +20,7 @@ import { viewerFor } from '../auth/viewer.ts'
 import { eventShopping, pantryPlace } from '../db/schema.ts'
 import { burnList, shoppingListFor } from '../grotti/lists.ts'
 import { sendRefusal } from '../grotti/refusal.ts'
-import { grottiSettingFor } from '../grotti/setting.ts'
+import { grottiSettingFor, troubleOf } from '../grotti/setting.ts'
 import { bodyOf, noStore, sendError } from '../http.ts'
 import { openEventNow } from './events.ts'
 
@@ -33,6 +39,16 @@ export const registerShoppingRoutes = (app: FastifyInstance, { db, sessions, now
   const answer = async (event_id: string): Promise<ShoppingListResponse> =>
     await shoppingListFor(db, await grottiSettingFor(db), event_id)
 
+  const read = async (event_id: string): Promise<ShoppingListResponse> => {
+    const { list } = await burnList(db, event_id)
+    const has_answered = list === null || (await grotti.keepAndRead(list.id))
+    const shown = await answer(event_id)
+
+    return shown.list === null
+      ? shown
+      : { ...shown, list: { ...shown.list, trouble: troubleOf(shown.list, has_answered) } }
+  }
+
   app.get<{ Params: { eventId: string } }>(
     apiRoutes.getShoppingList.fastify,
     guarded,
@@ -42,10 +58,7 @@ export const registerShoppingRoutes = (app: FastifyInstance, { db, sessions, now
       const open = await openEventNow(db, now, request.params.eventId)
       if (open === undefined) return sendError(reply, 404)
 
-      const { list } = await burnList(db, open.id)
-      if (list !== null) await grotti.keepAndRead(list.id)
-
-      return await answer(open.id)
+      return await read(open.id)
     },
   )
 
@@ -74,6 +87,7 @@ export const registerShoppingRoutes = (app: FastifyInstance, { db, sessions, now
   const shoppingAs = async (
     request: OnBurn,
     reply: FastifyReply,
+    seen: number,
   ): Promise<{ list_id: string; items: ReadonlySet<string>; by: ActingFor; stamp: Stamp } | undefined> => {
     const viewer = await viewerFor(request, { db, sessions })
     if (viewer === undefined) {
@@ -92,7 +106,7 @@ export const registerShoppingRoutes = (app: FastifyInstance, { db, sessions, now
       list_id: list.id,
       items: new Set(list.items.filter(({ removed }) => !removed).map(({ id }) => id)),
       by: { id: viewer.account_id, name: viewer.name ?? 'Somebody' },
-      stamp: { id: randomUUID(), made_at: now().toISOString(), seen: list.seen },
+      stamp: { id: randomUUID(), made_at: now().toISOString(), seen: Math.min(seen, list.seen) },
     }
   }
 
@@ -109,7 +123,10 @@ export const registerShoppingRoutes = (app: FastifyInstance, { db, sessions, now
     async (request: FastifyRequest<{ Params: { eventId: string; itemId: string } }>, reply: FastifyReply) => {
       void noStore(reply)
 
-      const on = await shoppingAs(request, reply)
+      const body = bodyOf(shoppingTickSchema, request)
+      if (body === undefined) return sendError(reply, 400)
+
+      const on = await shoppingAs(request, reply, body.seen)
       if (on === undefined) return reply
 
       const { itemId } = request.params
@@ -139,7 +156,7 @@ export const registerShoppingRoutes = (app: FastifyInstance, { db, sessions, now
       const body = bodyOf(shoppingClearSchema, request)
       if (body === undefined) return sendError(reply, 400)
 
-      const on = await shoppingAs(request, reply)
+      const on = await shoppingAs(request, reply, body.seen)
       if (on === undefined) return reply
 
       const here = body.item_ids.filter((id) => on.items.has(id))
@@ -168,7 +185,7 @@ export const registerShoppingRoutes = (app: FastifyInstance, { db, sessions, now
       const body = bodyOf(shoppingPutAwaySchema, request)
       if (body === undefined) return sendError(reply, 400)
 
-      const on = await shoppingAs(request, reply)
+      const on = await shoppingAs(request, reply, body.seen)
       if (on === undefined) return reply
 
       if (!on.items.has(body.item_id)) return sendError(reply, 404)

@@ -466,8 +466,8 @@ refused and says so.
 - [ ] Press **Need more** on a thing: it is on the list in Grotti as added by you. Press it again and
       it is gone. Press it once more and buy it in Grotti: the flag here clears.
 - [ ] Stop Grotti: both pages open within a few seconds with what was there and say from when it is, and
-      counting says that Grotti cannot be reached. Start it again, and what was changed on a sitting
-      meanwhile gets there.
+      counting says that Grotti did not answer and it may not have been saved. Start it again, and
+      what was changed on a sitting meanwhile gets there.
 - [ ] **Disconnect Grotti**: the pages are hidden and `GET /api/pantry` still has everything. Connect the
       same household again and choose the same list: nothing on it is doubled, and no amount in the
       pantry has changed, also for something that was put away in Grotti.
