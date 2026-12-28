@@ -10,6 +10,7 @@ import type { Config } from '../config.ts'
 import { createGuards } from '../auth/guards.ts'
 import { isEmptyPatch } from '../db/patch.ts'
 import { installation, INSTALLATION_ID } from '../db/schema.ts'
+import { showsPantry } from '../grotti/setting.ts'
 import { bodyOf, noStore, sendError } from '../http.ts'
 import { mailSettingsFor } from '../mail/mail.ts'
 import { configuredProviders } from '../oauth/settings.ts'
@@ -52,6 +53,7 @@ export const registerInstallationRoutes = (
       sends_email: (await mailSettingsFor(db)) !== undefined,
       knows_own_address: config.public_origin !== undefined,
       social_logins: await configuredProviders(db),
+      shows_pantry: await showsPantry(db),
     }
   }
 

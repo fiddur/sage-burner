@@ -19,6 +19,8 @@ import type {
   BuildProjectCreateInput,
   BuildProjectUpdate,
   BuildReorder,
+  BurnShoppingList,
+  BuyingFor,
   CommentInput,
   ConnectionCreate,
   ConnectionOrder,
@@ -38,6 +40,8 @@ import type {
   FormQuestionCreateInput,
   FormQuestionOrder,
   FormQuestionUpdate,
+  GrottiConnect,
+  GrottiHouseholdChoice,
   GroupInviteCreate,
   Helper,
   IdOrder,
@@ -92,6 +96,8 @@ import type {
   SessionCreateInput,
   SessionMerge,
   SessionUpdate,
+  ShoppingClear,
+  ShoppingPutAway,
   SignUpRequest,
   SongCategoryCreateInput,
   SongCategoryOrder,
@@ -714,6 +720,73 @@ export const apiRoutes = {
     method: 'GET',
     fastify: '/api/auth/resets/:token',
     path: (token: string) => `/api/auth/resets/${encodeURIComponent(token)}`,
+  },
+  getGrotti: {
+    method: 'GET',
+    fastify: '/api/admin/grotti',
+    path: () => '/api/admin/grotti',
+  },
+  connectGrotti: {
+    method: 'POST',
+    fastify: '/api/admin/grotti/connect',
+    path: () => '/api/admin/grotti/connect',
+  },
+  finishGrotti: {
+    method: 'GET',
+    fastify: '/api/admin/grotti/callback',
+    path: () => '/api/admin/grotti/callback',
+  },
+  chooseGrottiHousehold: {
+    method: 'PUT',
+    fastify: '/api/admin/grotti/household',
+    path: () => '/api/admin/grotti/household',
+  },
+  moveToGrotti: {
+    method: 'POST',
+    fastify: '/api/admin/grotti/move',
+    path: () => '/api/admin/grotti/move',
+  },
+  disconnectGrotti: {
+    method: 'DELETE',
+    fastify: '/api/admin/grotti',
+    path: () => '/api/admin/grotti',
+  },
+  setBurnShoppingList: {
+    method: 'PUT',
+    fastify: '/api/admin/events/:eventId/shopping-list',
+    path: (eventId: string) => `/api/admin/events/${encodeURIComponent(eventId)}/shopping-list`,
+  },
+  getShoppingList: {
+    method: 'GET',
+    fastify: '/api/events/:eventId/shopping',
+    path: (eventId: string) => `/api/events/${encodeURIComponent(eventId)}/shopping`,
+  },
+  setBuyingFor: {
+    method: 'PUT',
+    fastify: '/api/events/:eventId/shopping/buying-for',
+    path: (eventId: string) => `/api/events/${encodeURIComponent(eventId)}/shopping/buying-for`,
+  },
+  clearShopping: {
+    method: 'POST',
+    fastify: '/api/events/:eventId/shopping/clear',
+    path: (eventId: string) => `/api/events/${encodeURIComponent(eventId)}/shopping/clear`,
+  },
+  putShoppingAway: {
+    method: 'POST',
+    fastify: '/api/events/:eventId/shopping/put-away',
+    path: (eventId: string) => `/api/events/${encodeURIComponent(eventId)}/shopping/put-away`,
+  },
+  tickShoppingItem: {
+    method: 'PUT',
+    fastify: '/api/events/:eventId/shopping/items/:itemId/tick',
+    path: (eventId: string, itemId: string) =>
+      `/api/events/${encodeURIComponent(eventId)}/shopping/items/${encodeURIComponent(itemId)}/tick`,
+  },
+  untickShoppingItem: {
+    method: 'DELETE',
+    fastify: '/api/events/:eventId/shopping/items/:itemId/tick',
+    path: (eventId: string, itemId: string) =>
+      `/api/events/${encodeURIComponent(eventId)}/shopping/items/${encodeURIComponent(itemId)}/tick`,
   },
   getPantry: {
     method: 'GET',
@@ -1438,6 +1511,12 @@ export interface RouteBodies {
   addPlace: PlaceCreate
   addPost: PostCreate
   addRide: RideCreate
+  connectGrotti: GrottiConnect
+  chooseGrottiHousehold: GrottiHouseholdChoice
+  setBurnShoppingList: BurnShoppingList
+  setBuyingFor: BuyingFor
+  clearShopping: ShoppingClear
+  putShoppingAway: ShoppingPutAway
   addPantryItem: PantryCreateInput
   addPantryPlace: PantryPlaceCreate
   putPantrySpot: PantrySpot

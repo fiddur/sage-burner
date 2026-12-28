@@ -2,17 +2,21 @@ import type {
   Eater,
   EventPantryItem,
   Meal,
+  MemberRosterEntry,
+  PantryPlace,
   Shoppable,
+  ShoppingListResponse,
   ShoppingRow,
   ShoppingSections,
   Sitting,
 } from '@sage-burner/shared'
 
 import {
+  adminGrottiPage,
   askedSaid,
   buySaid,
-  cannotEat,
   haveSaid,
+  MOST_BUYING_FOR,
   placesSaid,
   shoppingSections,
   shoppingText,
@@ -23,15 +27,19 @@ import { useState } from 'preact/hooks'
 import type { ApiClient } from '../api/client.ts'
 
 import { useSelectedBurn } from '../burn.tsx'
+import { CannotEat } from '../components/CannotEat.tsx'
 import { CopyButton } from '../components/CopyButton.tsx'
 import { ErrorText } from '../components/ErrorText.tsx'
+import { GrottiList, listText } from '../components/GrottiList.tsx'
 import { GuardedPage } from '../components/GuardedPage.tsx'
 import { NoBurn } from '../components/NoBurn.tsx'
+import { NoPantry } from '../components/NoPantry.tsx'
 import { NAMELESS } from '../components/PersonBadge.tsx'
 import { Refreshing } from '../components/Refreshing.tsx'
 import { localMoment } from '../datetime.ts'
+import { useShowsPantry } from '../installation.tsx'
 import { useAction, useLoad } from '../load.ts'
-import { isApproved, useViewer } from '../viewer.tsx'
+import { isAdmin, isApproved, useViewer } from '../viewer.tsx'
 import { usePhone } from '../viewport.ts'
 
 export type ShoppingApi = Pick<
@@ -39,6 +47,13 @@ export type ShoppingApi = Pick<
   | 'getEventPantry'
   | 'getMeals'
   | 'getMembers'
+  | 'getPantryPlaces'
+  | 'getShoppingList'
+  | 'setBuyingFor'
+  | 'tickShoppingItem'
+  | 'untickShoppingItem'
+  | 'clearShopping'
+  | 'putShoppingAway'
   | 'markPantryBought'
   | 'unmarkPantryBought'
   | 'markIngredientBought'
@@ -46,21 +61,6 @@ export type ShoppingApi = Pick<
 >
 
 type Tick = (row: ShoppingRow, bought: boolean) => void
-
-const CannotEat = ({ row, roster }: { row: ShoppingRow; roster: readonly Eater[] }) => {
-  const { who } = cannotEat(
-    roster,
-    null,
-    row.allergies.map((tag) => tag.id),
-  )
-
-  return who.length === 0 ? null : <span class="allergy-said">{who.length} cannot eat this</span>
-}
-
-interface Filling {
-  sections: ShoppingSections
-  note: string
-}
 
 const asShoppable = (item: EventPantryItem): Shoppable => ({
   ...item,
@@ -84,26 +84,51 @@ const boughtBy = (row: ShoppingRow): string => {
   return `${who} · ${localMoment(row.bought.at)}`
 }
 
-export const Shopping = ({ api }: { api: ShoppingApi }) => {
+const headsFrom = (text: string): number | null | undefined => {
+  if (text.trim() === '') return null
+
+  const heads = Math.floor(Number(text))
+
+  return heads >= 1 && heads <= MOST_BUYING_FOR ? heads : undefined
+}
+
+interface Held {
+  event_id: string
+  items: readonly EventPantryItem[]
+  meals: readonly Meal[]
+  entries: readonly MemberRosterEntry[]
+  cap: number
+  shopping: ShoppingListResponse
+  places: readonly PantryPlace[]
+}
+
+export const Shopping = ({ api }: { api: ShoppingApi }) =>
+  useShowsPantry() ? <ShoppingShown api={api} /> : <NoPantry title="Shopping list" />
+
+const ShoppingShown = ({ api }: { api: ShoppingApi }) => {
   const viewer = useViewer()
   const burn = useSelectedBurn()
-  const [buyingFor, setBuyingFor] = useState('')
 
-  const { loaded, refreshing, reload } = useLoad(
+  const { loaded, refreshing, reload } = useLoad<Held | null>(
     async (signal) => {
-      if (burn === undefined) return { items: [], meals: [], entries: [], cap: 0 }
+      if (burn === undefined) return null
 
-      const [pantry, plan, roster] = await Promise.all([
+      const [pantry, plan, roster, shopping, rooms] = await Promise.all([
         api.getEventPantry(burn.event.id, signal),
         api.getMeals(burn.event.id, signal),
         api.getMembers(burn.event.id, signal),
+        api.getShoppingList(burn.event.id, signal),
+        api.getPantryPlaces(signal),
       ])
 
       return {
+        event_id: burn.event.id,
         items: pantry.items,
         meals: plan.meals,
         entries: roster.entries,
         cap: roster.event?.member_cap ?? 0,
+        shopping,
+        places: rooms.places,
       }
     },
     {
@@ -115,37 +140,86 @@ export const Shopping = ({ api }: { api: ShoppingApi }) => {
     },
   )
 
+  return (
+    <GuardedPage title="Shopping list" require="approved">
+      <h1>
+        Shopping list <Refreshing on={refreshing} />
+      </h1>
+
+      {loaded.status === 'loading' && <p class="form-note">Loading…</p>}
+      {loaded.status === 'failed' && <ErrorText message={loaded.message} />}
+
+      {loaded.status === 'ready' && loaded.data === null && <NoBurn absent="there is nothing to shop for" />}
+
+      {loaded.status === 'ready' && loaded.data !== null && (
+        <ToShop
+          key={loaded.data.event_id}
+          api={api}
+          held={loaded.data}
+          admin={isAdmin(viewer)}
+          reload={reload}
+        />
+      )}
+    </GuardedPage>
+  )
+}
+
+const ToShop = ({
+  api,
+  held,
+  admin,
+  reload,
+}: {
+  api: ShoppingApi
+  held: Held
+  admin: boolean
+  reload: () => Promise<void>
+}) => {
+  const { event_id } = held
+  const { list, buying_for } = held.shopping
+  const [typed, setTyped] = useState<string | undefined>(undefined)
   const { busy, error, run } = useAction(reload)
+  const saving = useAction(async () => {
+    await reload()
+    setTyped(undefined)
+  })
 
-  const asked = Number(buyingFor)
-  const heads = buyingFor.trim() === '' || !Number.isFinite(asked) || asked < 1 ? null : Math.floor(asked)
+  const saveHeads = () => {
+    if (typed === undefined) return
 
-  const held = loaded.status === 'ready' ? loaded.data : { items: [], meals: [], entries: [], cap: 0 }
-  const sittings = held.meals.map(asSitting)
+    const wanted = headsFrom(typed)
+    if (wanted === undefined || wanted === buying_for) {
+      setTyped(undefined)
+      return
+    }
 
-  const filling: Filling = {
-    sections: shoppingSections({
-      items: held.items.map(asShoppable),
-      sittings,
-      entries: held.entries,
-      cap: held.cap,
-      buying_for: heads,
-    }),
-    note: placesSaid(
-      held.entries,
-      held.cap,
-      sittings.filter((sitting) => sitting.ingredients.length > 0).map((sitting) => sitting.date),
-    ),
+    saving.run(
+      () => api.setBuyingFor(event_id, { buying_for: wanted }),
+      'Could not save how many you are buying for.',
+    )
   }
 
-  const tick: Tick = (row, bought) => {
-    if (burn === undefined) return
+  const sittings = held.meals.map(asSitting)
+  const things = new Map(held.items.map((item) => [item.id, item]))
+  const sections = shoppingSections({
+    items: held.items.map(asShoppable),
+    sittings,
+    entries: held.entries,
+    cap: held.cap,
+    buying_for: typed === undefined ? buying_for : (headsFrom(typed) ?? null),
+  })
+  const note = placesSaid(
+    held.entries,
+    held.cap,
+    sittings.filter((sitting) => sitting.ingredients.length > 0).map((sitting) => sitting.date),
+  )
 
+  const tick: Tick = (row, bought) => {
     run(async () => {
       if (row.pantry_item_id !== null) {
         return bought
-          ? await api.markPantryBought(burn.event.id, row.pantry_item_id)
-          : await api.unmarkPantryBought(burn.event.id, row.pantry_item_id)
+          ? await api.markPantryBought(event_id, row.pantry_item_id)
+          : await api.unmarkPantryBought(event_id, row.pantry_item_id)
       }
 
       for (const id of row.ingredient_ids) {
@@ -157,47 +231,79 @@ export const Shopping = ({ api }: { api: ShoppingApi }) => {
   }
 
   return (
-    <GuardedPage title="Shopping list" require="approved">
-      <h1>
-        Shopping list <Refreshing on={refreshing} />
-      </h1>
-
+    <>
       <ErrorText message={error} />
+      <ErrorText message={saving.error} />
 
-      {loaded.status === 'loading' && <p class="form-note">Loading…</p>}
-      {loaded.status === 'failed' && <ErrorText message={loaded.message} />}
+      <p class="row">
+        <label class="shopping-heads">
+          <span>Buying for</span>
+          <input
+            type="number"
+            min={1}
+            max={MOST_BUYING_FOR}
+            step={1}
+            inputMode="numeric"
+            aria-label="Buying for how many people"
+            disabled={saving.busy}
+            value={typed ?? String(buying_for ?? '')}
+            onInput={(entered) => setTyped(entered.currentTarget.value)}
+            onBlur={saveHeads}
+            onKeyDown={(pressed) => {
+              if (pressed.key === 'Enter') pressed.currentTarget.blur()
+            }}
+          />
+          <span>people</span>
+        </label>
+        <CopyButton
+          value={list === null ? shoppingText(sections) : listText(list, things)}
+          label="Copy as text"
+        />
+      </p>
 
-      {loaded.status === 'ready' && burn === undefined && <NoBurn absent="there is nothing to shop for" />}
+      <p class="form-note">
+        {note}. Each sitting is counted for the people there that day; a number here replaces that for every
+        sitting, which is where the margin goes.
+        {list === null && ' Amounts round up to whole pieces and packets and to a tenth of a kilo or litre.'}
+      </p>
 
-      {loaded.status === 'ready' && burn !== undefined && (
+      {list === null ? (
         <>
-          <p class="row">
-            <label class="shopping-heads">
-              <span>Buying for</span>
-              <input
-                type="number"
-                min={1}
-                step={1}
-                inputMode="numeric"
-                aria-label="Buying for how many people"
-                value={buyingFor}
-                onInput={(typing) => setBuyingFor(typing.currentTarget.value)}
-              />
-              <span>people</span>
-            </label>
-            <CopyButton value={shoppingText(filling.sections)} label="Copy as text" />
-          </p>
-
-          <p class="form-note">
-            {filling.note}. Each sitting is counted for the people there that day; a number here replaces that
-            for every sitting, which is where the margin goes. Amounts round up to whole pieces and packets
-            and to a tenth of a kilo or litre.
-          </p>
-
-          <List sections={filling.sections} roster={held.entries} busy={busy} onTick={tick} />
+          {admin && (
+            <p class="form-note">
+              This burn has no shopping list in Grotti yet.{' '}
+              <a href={adminGrottiPage()}>Choose one under Organise → Grotti</a>.
+            </p>
+          )}
+          <List sections={sections} roster={held.entries} busy={busy} onTick={tick} />
         </>
+      ) : (
+        <GrottiList
+          list={list}
+          things={things}
+          places={held.places}
+          roster={held.entries}
+          admin={admin}
+          busy={busy}
+          onTick={(item, ticked) =>
+            run(
+              () =>
+                ticked ? api.tickShoppingItem(event_id, item.id) : api.untickShoppingItem(event_id, item.id),
+              'Could not save that.',
+            )
+          }
+          onClear={(item_ids) =>
+            run(() => api.clearShopping(event_id, { item_ids }), 'Could not clear those.')
+          }
+          onPutAway={(wanted, done) =>
+            run(async () => {
+              await api.putShoppingAway(event_id, wanted)
+              done()
+            }, 'Could not put that away.')
+          }
+        />
       )}
-    </GuardedPage>
+    </>
   )
 }
 
@@ -277,7 +383,7 @@ interface RowsProps {
   onTick: Tick
 }
 
-const PhoneRows = ({ rows, bought, busy, onTick }: RowsProps) => (
+const PhoneRows = ({ rows, roster, bought, busy, onTick }: RowsProps) => (
   <ul class="shopping-list">
     {rows.map((row) => (
       <li key={row.key}>
@@ -300,6 +406,7 @@ const PhoneRows = ({ rows, bought, busy, onTick }: RowsProps) => (
             </span>
             <span class="form-note">{askedSaid(row)}</span>
             {bought && <span class="form-note">{boughtBy(row)}</span>}
+            <CannotEat allergies={row.allergies} roster={roster} />
           </span>
           <span class="shopping-buy">{buySaid(row)}</span>
         </label>
@@ -349,7 +456,7 @@ const WideRows = ({ rows, roster, bought, busy, onTick }: RowsProps) => (
           <td class="form-note">{row.where}</td>
           <td class="form-note">
             {askedSaid(row)}
-            <CannotEat row={row} roster={roster} />
+            <CannotEat allergies={row.allergies} roster={roster} />
           </td>
         </tr>
       ))}

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { createApiClient, isApiError } from './client.ts'
+import { createApiClient, isAboutGrotti, isApiError } from './client.ts'
 
 const respondWith = (body: unknown, init: ResponseInit = {}) =>
   vi.fn<typeof fetch>(() =>
@@ -487,5 +487,35 @@ describe('quoting what was read back (#274)', () => {
       code: 'stale',
       payload: { places: [{ name: 'Somebody else’s name' }] },
     })
+  })
+})
+
+describe('what Grotti answers', () => {
+  const messageOf = async (code: string, status: number) => {
+    const failure = await createApiClient(respondWith({ error: code }, { status }))
+      .getPantry()
+      .catch((cause: unknown) => cause)
+
+    return failure instanceof Error ? [failure.message, isAboutGrotti(failure)] : undefined
+  }
+
+  it('is said in words of its own', async () => {
+    expect(await messageOf('grotti_unreachable', 503)).toEqual([
+      'Grotti cannot be reached just now, so nothing was changed. Try again in a while.',
+      true,
+    ])
+    expect(await messageOf('grotti_stopped', 503)).toEqual([
+      'The connection to Grotti has stopped. An organiser has to connect it again.',
+      true,
+    ])
+    expect(await messageOf('grotti_refused', 409)).toEqual(['Grotti did not allow that.', true])
+    expect(await messageOf('kept_in_grotti', 409)).toEqual([
+      'Rooms are kept in Grotti now. Change them there.',
+      true,
+    ])
+  })
+
+  it('leaves another failure with the same status as it was', async () => {
+    expect(await messageOf('conflict', 409)).toEqual(['Request failed (409).', false])
   })
 })

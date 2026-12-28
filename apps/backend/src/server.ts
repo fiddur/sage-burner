@@ -51,9 +51,17 @@ const digests = setInterval(
 )
 digests.unref()
 
+const shopping = setInterval(() => {
+  app.grotti.tick().catch((failure: unknown) => {
+    app.log.error({ err: failure }, 'keeping up with Grotti')
+  })
+}, 60 * 1000)
+shopping.unref()
+
 const shutdown = async (signal: string) => {
   app.log.info(`${signal} received, shutting down`)
   clearInterval(digests)
+  clearInterval(shopping)
   await app.close()
   handle.close()
   process.exit(0)

@@ -1,0 +1,179 @@
+import type { ShoppingListResponse } from '@sage-burner/shared'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+
+import { apiRoutes, buyingForSchema, shoppingClearSchema, shoppingPutAwaySchema } from '@sage-burner/shared'
+import { eq } from 'drizzle-orm'
+
+import type { GuardDeps } from '../auth/guards.ts'
+import type { ActingFor, Answer } from '../grotti/api.ts'
+import type { Grotti } from '../grotti/service.ts'
+
+import { createGuards } from '../auth/guards.ts'
+import { viewerFor } from '../auth/viewer.ts'
+import { eventShopping, pantryPlace } from '../db/schema.ts'
+import { burnList, shoppingListFor } from '../grotti/lists.ts'
+import { sendRefusal } from '../grotti/refusal.ts'
+import { grottiSettingFor } from '../grotti/setting.ts'
+import { bodyOf, noStore, sendError } from '../http.ts'
+import { openEventNow } from './events.ts'
+
+export interface ShoppingDeps extends GuardDeps {
+  now: () => Date
+  grotti: Grotti
+}
+
+type OnBurn = FastifyRequest<{ Params: { eventId: string } }>
+
+export const registerShoppingRoutes = (app: FastifyInstance, { db, sessions, now, grotti }: ShoppingDeps) => {
+  const { requireApproved } = createGuards({ db, sessions })
+  const guarded = { preHandler: requireApproved }
+  const { api } = grotti
+
+  const answer = async (event_id: string): Promise<ShoppingListResponse> =>
+    await shoppingListFor(db, await grottiSettingFor(db), event_id)
+
+  app.get<{ Params: { eventId: string } }>(
+    apiRoutes.getShoppingList.fastify,
+    guarded,
+    async (request, reply) => {
+      void noStore(reply)
+
+      const open = await openEventNow(db, now, request.params.eventId)
+      if (open === undefined) return sendError(reply, 404)
+
+      const { list } = await burnList(db, open.id)
+      if (list !== null) await grotti.keepAndRead(list.id)
+
+      return await answer(open.id)
+    },
+  )
+
+  app.put<{ Params: { eventId: string } }>(
+    apiRoutes.setBuyingFor.fastify,
+    guarded,
+    async (request, reply) => {
+      void noStore(reply)
+
+      const body = bodyOf(buyingForSchema, request)
+      if (body === undefined) return sendError(reply, 400)
+
+      const open = await openEventNow(db, now, request.params.eventId)
+      if (open === undefined) return sendError(reply, 404)
+
+      await db
+        .insert(eventShopping)
+        .values({ event_id: open.id, ...body })
+        .onConflictDoUpdate({ target: eventShopping.event_id, set: body })
+      grotti.soon()
+
+      return await answer(open.id)
+    },
+  )
+
+  const shoppingAs = async (
+    request: OnBurn,
+    reply: FastifyReply,
+  ): Promise<{ list_id: string; by: ActingFor } | undefined> => {
+    const viewer = await viewerFor(request, { db, sessions })
+    if (viewer === undefined) {
+      void sendError(reply, 401)
+      return undefined
+    }
+
+    const open = await openEventNow(db, now, request.params.eventId)
+    const list = open === undefined ? null : (await burnList(db, open.id)).list
+    if (list === null || (await grotti.link.working()) === undefined) {
+      void sendError(reply, 404)
+      return undefined
+    }
+
+    return { list_id: list.id, by: { id: viewer.account_id, name: viewer.name ?? 'Somebody' } }
+  }
+
+  const settled = async (reply: FastifyReply, list_id: string, done: Answer<unknown>) => {
+    if (!done.ok && done.why !== 'refused') return sendRefusal(reply, done)
+
+    await grotti.read(list_id)
+
+    return done.ok ? reply.code(204).send() : sendRefusal(reply, done)
+  }
+
+  const onItem =
+    (deed: typeof api.tick) =>
+    async (request: FastifyRequest<{ Params: { eventId: string; itemId: string } }>, reply: FastifyReply) => {
+      void noStore(reply)
+
+      const on = await shoppingAs(request, reply)
+      if (on === undefined) return reply
+
+      return await settled(reply, on.list_id, await deed(on.list_id, request.params.itemId, on.by))
+    }
+
+  app.put<{ Params: { eventId: string; itemId: string } }>(
+    apiRoutes.tickShoppingItem.fastify,
+    guarded,
+    onItem(api.tick),
+  )
+
+  app.delete<{ Params: { eventId: string; itemId: string } }>(
+    apiRoutes.untickShoppingItem.fastify,
+    guarded,
+    onItem(api.untick),
+  )
+
+  app.post<{ Params: { eventId: string } }>(
+    apiRoutes.clearShopping.fastify,
+    guarded,
+    async (request, reply) => {
+      void noStore(reply)
+
+      const body = bodyOf(shoppingClearSchema, request)
+      if (body === undefined) return sendError(reply, 400)
+
+      const on = await shoppingAs(request, reply)
+      if (on === undefined) return reply
+
+      return await settled(reply, on.list_id, await api.clear(on.list_id, body.item_ids, on.by))
+    },
+  )
+
+  const roomInGrotti = async (place_id: string): Promise<string | null> => {
+    const [row] = await db
+      .select({ grotti_place_id: pantryPlace.grotti_place_id })
+      .from(pantryPlace)
+      .where(eq(pantryPlace.id, place_id))
+      .limit(1)
+
+    return row?.grotti_place_id ?? null
+  }
+
+  app.post<{ Params: { eventId: string } }>(
+    apiRoutes.putShoppingAway.fastify,
+    guarded,
+    async (request, reply) => {
+      void noStore(reply)
+
+      const body = bodyOf(shoppingPutAwaySchema, request)
+      if (body === undefined) return sendError(reply, 400)
+
+      const on = await shoppingAs(request, reply)
+      if (on === undefined) return reply
+
+      const place_id = body.place_id === null ? undefined : await roomInGrotti(body.place_id)
+      if (place_id === null) return sendError(reply, 400)
+
+      const put = await api.putAway(
+        on.list_id,
+        {
+          item_id: body.item_id,
+          ...(place_id === undefined ? {} : { place_id }),
+          ...(body.amount === null ? {} : { amount: body.amount, unit: body.unit }),
+        },
+        on.by,
+      )
+      if (put.ok) grotti.learn(put.value.changes.flatMap(({ thing }) => thing ?? []))
+
+      return await settled(reply, on.list_id, put)
+    },
+  )
+}

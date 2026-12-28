@@ -23,6 +23,7 @@ import type {
   ConnectionsResponse,
   CopyFrom,
   CopySourcesResponse,
+  ErrorCode,
   EventAttendeesResponse,
   EventOptionKind,
   EventOptionOrder,
@@ -38,6 +39,8 @@ import type {
   FormQuestionOrder,
   FormQuestionResponse,
   FormQuestionsResponse,
+  GrottiAuthorizeResponse,
+  GrottiResponse,
   IdentitiesResponse,
   ImageUploadResponse,
   InstallationResponse,
@@ -87,6 +90,7 @@ import type {
   RosterResponse,
   SessionResponse,
   SessionsResponse,
+  ShoppingListResponse,
   SongbookResponse,
   SongCategoriesResponse,
   SongCategoryResponse,
@@ -132,6 +136,16 @@ export const waitFrom = (header: string | null): number | undefined => {
 
   return header !== null && Number.isInteger(seconds) && seconds > 0 ? seconds : undefined
 }
+
+const grottiMessages: ReadonlyMap<string, string> = new Map([
+  ['grotti_unreachable', 'Grotti cannot be reached just now, so nothing was changed. Try again in a while.'],
+  ['grotti_stopped', 'The connection to Grotti has stopped. An organiser has to connect it again.'],
+  ['grotti_refused', 'Grotti did not allow that.'],
+  ['kept_in_grotti', 'Rooms are kept in Grotti now. Change them there.'],
+] satisfies [ErrorCode, string][])
+
+export const isAboutGrotti = (failure: unknown): boolean =>
+  isApiError(failure) && grottiMessages.has(failure.code)
 
 const messageFor = (status: number, retryAfter?: number) => {
   if (status === 401) return 'You need to sign in.'
@@ -270,7 +284,8 @@ export const createApiClient = (doFetch: typeof fetch = globalThis.fetch, { onRe
       throw apiError(
         response.status,
         failure.code,
-        messageFor(response.status, waitFrom(response.headers.get('retry-after'))),
+        grottiMessages.get(failure.code) ??
+          messageFor(response.status, waitFrom(response.headers.get('retry-after'))),
         failure.payload,
       )
     }
@@ -822,6 +837,63 @@ export const createApiClient = (doFetch: typeof fetch = globalThis.fetch, { onRe
 
     getApprovedAccounts: (signal?: AbortSignal) =>
       request<ApprovedAccountsResponse>(apiRoutes.getApprovedAccounts.path(), { signal }),
+
+    getGrotti: (signal?: AbortSignal) => request<GrottiResponse>(apiRoutes.getGrotti.path(), { signal }),
+
+    connectGrotti: (body: BodyOf<'connectGrotti'>) =>
+      request<GrottiAuthorizeResponse>(apiRoutes.connectGrotti.path(), {
+        method: apiRoutes.connectGrotti.method,
+        body,
+      }),
+
+    chooseGrottiHousehold: (body: BodyOf<'chooseGrottiHousehold'>) =>
+      request<unknown>(apiRoutes.chooseGrottiHousehold.path(), {
+        method: apiRoutes.chooseGrottiHousehold.method,
+        body,
+      }),
+
+    moveToGrotti: () =>
+      request<unknown>(apiRoutes.moveToGrotti.path(), { method: apiRoutes.moveToGrotti.method }),
+
+    disconnectGrotti: () =>
+      request<unknown>(apiRoutes.disconnectGrotti.path(), { method: apiRoutes.disconnectGrotti.method }),
+
+    setBurnShoppingList: (eventId: string, body: BodyOf<'setBurnShoppingList'>) =>
+      request<GrottiResponse>(apiRoutes.setBurnShoppingList.path(eventId), {
+        method: apiRoutes.setBurnShoppingList.method,
+        body,
+      }),
+
+    getShoppingList: (eventId: string, signal?: AbortSignal) =>
+      request<ShoppingListResponse>(apiRoutes.getShoppingList.path(eventId), { signal }),
+
+    setBuyingFor: (eventId: string, body: BodyOf<'setBuyingFor'>) =>
+      request<ShoppingListResponse>(apiRoutes.setBuyingFor.path(eventId), {
+        method: apiRoutes.setBuyingFor.method,
+        body,
+      }),
+
+    tickShoppingItem: (eventId: string, itemId: string) =>
+      request<undefined>(apiRoutes.tickShoppingItem.path(eventId, itemId), {
+        method: apiRoutes.tickShoppingItem.method,
+      }),
+
+    untickShoppingItem: (eventId: string, itemId: string) =>
+      request<undefined>(apiRoutes.untickShoppingItem.path(eventId, itemId), {
+        method: apiRoutes.untickShoppingItem.method,
+      }),
+
+    clearShopping: (eventId: string, body: BodyOf<'clearShopping'>) =>
+      request<undefined>(apiRoutes.clearShopping.path(eventId), {
+        method: apiRoutes.clearShopping.method,
+        body,
+      }),
+
+    putShoppingAway: (eventId: string, body: BodyOf<'putShoppingAway'>) =>
+      request<undefined>(apiRoutes.putShoppingAway.path(eventId), {
+        method: apiRoutes.putShoppingAway.method,
+        body,
+      }),
 
     getPantry: (signal?: AbortSignal) => request<PantryListResponse>(apiRoutes.getPantry.path(), { signal }),
 

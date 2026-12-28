@@ -195,7 +195,13 @@ a feature updates it in the same PR ([AGENTS.md](../AGENTS.md) says so).
 - Whose song it is, as a field of its own: shown beside the title in the book and
   under it on the page, and the list sorts by it as well as by title.
 
-## Food — [food.md](./food.md)
+## Food — [food.md](./food.md), [grotti.md](./grotti.md)
+
+- The pantry and the shopping lists are kept in [Grotti](https://github.com/fiddur/grotti),
+  which an admin connects under ⚙️ → Grotti. What is here already is moved there once, and
+  each burn gets a list. Members need no account in it: what they count or tick is there in
+  their name. Until it is connected the Pantry and Shopping list pages are hidden, and
+  nothing in them is lost.
 
 - The pantry: what the house usually has, where it lives and roughly how much —
   one shared list belonging to no burn, replacing the spreadsheet's food and
@@ -211,7 +217,7 @@ a feature updates it in the same PR ([AGENTS.md](../AGENTS.md) says so).
   the row, and appears beside the amount box on a sitting as soon as that thing is
   picked.
 - Every thing lives in rooms — Kitchen, Hallway, Cellar, Party kitchen to start
-  with, an admin's list under ⚙️ — with a box or a shelf named in each. Choosing a
+  with, kept in Grotti once it is connected — with a box or a shelf named in each. Choosing a
   room on the Pantry page walks it box by box, in box order, where any member can
   write where something has moved to, take it out of that room, or put something
   found on the floor into it. The room stays in the address, so a reload in the
@@ -228,9 +234,12 @@ a feature updates it in the same PR ([AGENTS.md](../AGENTS.md) says so).
 - **Need more** on a pantry row asks the buyer for a sack of something, whoever
   spots the empty one — a request rather than a count, so a thing can be flagged
   while the shelf still says plenty, and buying it clears the flag.
+- The shopping list of a burn is a list in Grotti, with what people have added there by
+  hand as well. What is ticked is in the cart, and from there it is **put away** in a room,
+  which adds it to the count, or cleared.
 - The shopping list is what the hearts and the ingredients add up to: how much to
   buy of each thing, scaled to the people there on that sitting's day and less what
-  the pantry says is in the house, with the special buys listed apart and a tick per
+  the pantry says is in the house, with a tick per
   thing that everybody shopping can see. **Buying for [n]** replaces the headcount
   for every sitting, which is where the margin goes. Copy it as text to paste
   anywhere.

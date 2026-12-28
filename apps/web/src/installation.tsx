@@ -15,11 +15,13 @@ interface InstallationContextValue {
   knowsOwnAddress?: boolean
   unreachable?: boolean
   socialLogins?: readonly OAuthProvider[]
+  showsPantry?: boolean
   setTitle: (title: string) => void
   setBanner: (banner: string | null) => void
   setIcon: (icon: string | null) => void
   setSendsEmail: (sends: boolean) => void
   setProviderConfigured: (provider: OAuthProvider, configured: boolean) => void
+  setShowsPantry: (shows: boolean) => void
 }
 
 const InstallationContext = createContext<InstallationContextValue>({
@@ -28,6 +30,7 @@ const InstallationContext = createContext<InstallationContextValue>({
   setIcon: () => undefined,
   setSendsEmail: () => undefined,
   setProviderConfigured: () => undefined,
+  setShowsPantry: () => undefined,
 })
 
 const Provide = ({
@@ -38,6 +41,7 @@ const Provide = ({
   knowsOwnAddress,
   unreachable,
   socialLogins,
+  showsPantry,
   children,
 }: {
   title?: string
@@ -47,6 +51,7 @@ const Provide = ({
   knowsOwnAddress?: boolean
   unreachable?: boolean
   socialLogins?: readonly OAuthProvider[]
+  showsPantry?: boolean
   children: ComponentChildren
 }) => {
   const [override, setOverride] = useState<string | undefined>(undefined)
@@ -54,6 +59,7 @@ const Provide = ({
   const [iconOverride, setIconOverride] = useState<string | null | undefined>(undefined)
   const [mailOverride, setMailOverride] = useState<boolean | undefined>(undefined)
   const [loginsOverride, setLoginsOverride] = useState<readonly OAuthProvider[] | undefined>(undefined)
+  const [pantryOverride, setPantryOverride] = useState<boolean | undefined>(undefined)
   const current = override ?? title
 
   useEffect(() => {
@@ -70,10 +76,12 @@ const Provide = ({
         knowsOwnAddress,
         unreachable,
         socialLogins: loginsOverride ?? socialLogins,
+        showsPantry: pantryOverride ?? showsPantry,
         setTitle: setOverride,
         setBanner: setBannerOverride,
         setIcon: setIconOverride,
         setSendsEmail: setMailOverride,
+        setShowsPantry: setPantryOverride,
         setProviderConfigured: (provider, configured) =>
           setLoginsOverride((held) => {
             const effective = held ?? socialLogins ?? []
@@ -98,6 +106,7 @@ export const InstallationProvider = ({
   knowsOwnAddress,
   unreachable,
   socialLogins,
+  showsPantry,
 }: {
   children: ComponentChildren
   title?: string
@@ -107,6 +116,7 @@ export const InstallationProvider = ({
   knowsOwnAddress?: boolean
   unreachable?: boolean
   socialLogins?: readonly OAuthProvider[]
+  showsPantry?: boolean
 }) => (
   <Provide
     title={title}
@@ -116,6 +126,7 @@ export const InstallationProvider = ({
     knowsOwnAddress={knowsOwnAddress}
     unreachable={unreachable}
     socialLogins={socialLogins}
+    showsPantry={showsPantry}
   >
     {children}
   </Provide>
@@ -135,6 +146,7 @@ export const FetchedInstallationProvider = ({
   const [knowsOwnAddress, setKnowsOwnAddress] = useState<boolean | undefined>(undefined)
   const [unreachable, setUnreachable] = useState(false)
   const [socialLogins, setSocialLogins] = useState<readonly OAuthProvider[] | undefined>(undefined)
+  const [showsPantry, setShowsPantry] = useState<boolean | undefined>(undefined)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -149,6 +161,7 @@ export const FetchedInstallationProvider = ({
         setSendsEmail(response.installation.sends_email)
         setKnowsOwnAddress(response.installation.knows_own_address)
         setSocialLogins(response.installation.social_logins)
+        setShowsPantry(response.installation.shows_pantry)
         setUnreachable(false)
       })
       .catch(() => {
@@ -169,6 +182,7 @@ export const FetchedInstallationProvider = ({
       knowsOwnAddress={knowsOwnAddress}
       unreachable={unreachable}
       socialLogins={socialLogins}
+      showsPantry={showsPantry}
     >
       {children}
     </Provide>
@@ -203,3 +217,14 @@ export const useSocialLogins = (): readonly OAuthProvider[] =>
 export const useSetInstallationSendsEmail = () => useContext(InstallationContext).setSendsEmail
 
 export const useSetProviderConfigured = () => useContext(InstallationContext).setProviderConfigured
+
+export const useShowsPantry = (): boolean => useContext(InstallationContext).showsPantry ?? false
+
+export const useWhyNoPantry = (): 'loading' | 'not-connected' | 'unreachable' => {
+  const { showsPantry, unreachable } = useContext(InstallationContext)
+  if (showsPantry !== undefined) return 'not-connected'
+
+  return unreachable === true ? 'unreachable' : 'loading'
+}
+
+export const useSetShowsPantry = () => useContext(InstallationContext).setShowsPantry

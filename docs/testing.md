@@ -441,6 +441,36 @@ phone" means 360px.
 
 ## Food
 
+The pages of the pantry and the shopping list are hidden until Grotti is connected, so start with
+the first check. Grotti runs from its own checkout: `pnpm build`, `pnpm seed <folder>`, which prints
+cookies to sign in with, then `DATA_DIR=<folder> PORT=3100 node apps/backend/src/server.ts`. Use
+`localhost` for one of the two and `127.0.0.1` for the other, so that they are two sites. The checks
+further down that name **From the pantry**, **Special for a meal** or **Bought** are for a burn with no
+list chosen, and the import is for a pantry that Grotti does not keep: with Grotti connected it is
+refused and says so.
+
+- [ ] Before connecting: no Pantry and no Shopping list in ☰, no hearts and no **Shopping list** link
+      on Meals. `/pantry` says it comes from Grotti, with a link to connect it for an admin only.
+- [ ] Count some things through `PUT /api/pantry/:id/stock` first. Then ⚙️ → **Grotti** as an admin:
+      type its address, press **Connect**, allow it in Grotti. The move runs by itself; afterwards
+      Grotti has every room and thing, the counts have the names of who made them, and the
+      ingredients of the sittings still point at the same things.
+- [ ] Connect as somebody who only belongs to the household: the move stops and names the rooms that
+      cannot be added. Nothing here has changed.
+- [ ] Make a new list for a burn. What its sittings and hearts ask for is on it in Grotti within a few
+      seconds, less what is at home. Change an amount on a sitting: the list in Grotti follows.
+- [ ] As another member, count a thing with **Inventory management** on: Grotti shows the count with
+      that member's name.
+- [ ] Tick two things in ☰ → Shopping list. Put one away in a room, and the count of that room goes
+      up. **Clear without counting** the other. Change a sitting, wait, and reload: neither is back.
+- [ ] Press **Need more** on a thing: it is on the list in Grotti as added by you. Press it again and
+      it is gone. Press it once more and buy it in Grotti: the flag here clears.
+- [ ] Stop Grotti: both pages open within a few seconds with what was there and say from when it is, and
+      counting says that Grotti cannot be reached. Start it again, and what was changed on a sitting
+      meanwhile gets there.
+- [ ] **Disconnect Grotti**: the pages are hidden and `GET /api/pantry` still has everything. Connect the
+      same household again and choose the same list: nothing on it is doubled.
+
 - [ ] ☰ → Pantry as a member: the seeded list is there, ordered by name, with where each
       thing lives beside it — the room and the box, rooms apart by a middot — and no buttons on
       the row at all. Searching narrows it as you type; the chips show one kind at a time, and
@@ -460,10 +490,9 @@ phone" means 360px.
 - [ ] As an admin: add a thing, naming its kind, unit and the rooms and boxes it lives in; it appears in the
       list. Add a second one with the same name in different capitals — the page says something
       is already called that and offers renaming or restoring, rather than "could not add that".
-- [ ] ⚙️ → **Pantry places** as an admin: the four seeded rooms are listed in walking order with
-      how many things each holds. Add one, rename one, drag one up. Adding a second room whose
-      name differs only in capitals is refused saying so. Removing an empty room works; removing
-      one something is in says "rename it instead" and how many things are in it.
+- [ ] ⚙️ → **Pantry places** as an admin: the rooms are listed in Grotti's order with how many things
+      each holds, and a link to change them there. Rename one in Grotti: its new name is on the
+      Pantry page after a reload, with everything still in it.
 - [ ] Pantry as a member, with a room chip pressed: only what is in that room is listed, in box
       order — `R2` before `R10`, and anything with no box last — with the box large beside the
       name and the count buttons under it. Reload the page: the room is still chosen, because it

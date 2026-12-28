@@ -1,4 +1,4 @@
-import type { FeedKind } from './enums.ts'
+import type { FeedKind, GrottiOutcome } from './enums.ts'
 
 import { feedKindsQuery } from './enums.ts'
 
@@ -166,3 +166,8 @@ export const ADMIN_ACCOUNT_PATTERN = '/admin/accounts/:accountId'
 
 export const adminAccountPage = (accountId: string): string =>
   `/admin/accounts/${encodeURIComponent(accountId)}`
+
+export const GROTTI_PARAM = 'grotti'
+
+export const adminGrottiPage = (outcome?: GrottiOutcome): string =>
+  outcome === undefined ? '/admin/grotti' : `/admin/grotti?${GROTTI_PARAM}=${outcome}`

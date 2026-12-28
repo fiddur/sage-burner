@@ -1,6 +1,6 @@
 import type { EventPantryItem, MyBurn, PantryItem, PantryPlace, SpecialBuy } from '@sage-burner/shared'
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { LocationProvider } from 'preact-iso'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -9,6 +9,7 @@ import type { PantryApi } from './Pantry.tsx'
 
 import { apiError } from '../api/client.ts'
 import { BurnProvider } from '../burn.tsx'
+import { InstallationProvider } from '../installation.tsx'
 import { createRemembered, RememberedProvider } from '../remembered.tsx'
 import { ViewerProvider } from '../viewer.tsx'
 import { Pantry } from './Pantry.tsx'
@@ -41,6 +42,8 @@ const thing = (over: Partial<PantryItem> = {}): PantryItem => ({
   counted_by_name: null,
   counted_at: null,
   need_more: null,
+  counts: [],
+  unchecked: false,
   withdrawn_at: null,
   created_at: '2026-09-01T00:00:00.000Z',
   allergies: [],
@@ -97,7 +100,7 @@ const wanted = (item: PantryItem, count: number, mine: boolean): EventPantryItem
 })
 
 const stub = (over: Partial<PantryApi> = {}, items: PantryItem[] = ITEMS): PantryApi => ({
-  getPantry: () => Promise.resolve({ items }),
+  getPantry: () => Promise.resolve({ items, grotti: null }),
   getAllergyItems: () => Promise.resolve({ items: ALLERGIES }),
   getPantryPlaces: () => Promise.resolve({ places: PLACES }),
   putPantrySpot: () => Promise.reject(new Error('putPantrySpot is not stubbed here')),
@@ -120,12 +123,14 @@ const stub = (over: Partial<PantryApi> = {}, items: PantryItem[] = ITEMS): Pantr
   ...over,
 })
 
-const renderPage = (api: PantryApi, viewer: Viewer = MEMBER, burn?: MyBurn) =>
+const renderPage = (api: PantryApi, viewer: Viewer = MEMBER, burn?: MyBurn, showsPantry = true) =>
   render(
     <RememberedProvider remembered={createRemembered()}>
       <ViewerProvider viewer={viewer}>
         <BurnProvider value={{ status: 'ready', burns: burn === undefined ? [] : [burn], selected: burn }}>
-          <Pantry api={api} />
+          <InstallationProvider showsPantry={showsPantry}>
+            <Pantry api={api} />
+          </InstallationProvider>
         </BurnProvider>
       </ViewerProvider>
     </RememberedProvider>,
@@ -139,7 +144,9 @@ const renderPageAt = (at: string, api: PantryApi, viewer: Viewer = MEMBER) => {
       <RememberedProvider remembered={createRemembered()}>
         <ViewerProvider viewer={viewer}>
           <BurnProvider value={{ status: 'ready', burns: [], selected: undefined }}>
-            <Pantry api={api} />
+            <InstallationProvider showsPantry>
+              <Pantry api={api} />
+            </InstallationProvider>
           </BurnProvider>
         </ViewerProvider>
       </RememberedProvider>
@@ -1087,5 +1094,245 @@ describe('promoting a special buy', () => {
 
     await waitFor(() => expect(addPantryItem).toHaveBeenCalled())
     expect(adoptSpecialBuy).not.toHaveBeenCalled()
+  })
+})
+
+describe('while the pantry is hidden', () => {
+  const nothingAsked = () => {
+    const getPantry = vi.fn<PantryApi['getPantry']>(() => Promise.resolve({ items: ITEMS, grotti: null }))
+    const getPantryPlaces = vi.fn<PantryApi['getPantryPlaces']>(() => Promise.resolve({ places: PLACES }))
+
+    return { api: stub({ getPantry, getPantryPlaces }), asked: [getPantry, getPantryPlaces] }
+  }
+
+  it('says that Grotti is not connected, and loads nothing', () => {
+    const { api, asked } = nothingAsked()
+    renderPage(api, MEMBER, undefined, false)
+
+    expect(screen.getByText(/come from Grotti, which is not connected yet/)).toBeTruthy()
+    expect(screen.getByText(/An organiser can connect it/)).toBeTruthy()
+    for (const ask of asked) expect(ask).not.toHaveBeenCalled()
+  })
+
+  it('leads an admin to where it is connected', () => {
+    renderPage(nothingAsked().api, ADMIN, undefined, false)
+
+    expect(screen.getByRole('link', { name: 'Connect it' }).getAttribute('href')).toBe('/admin/grotti')
+  })
+})
+
+describe('a pantry kept in Grotti', () => {
+  const READ_AT = '2026-09-17T16:30:00.000Z'
+
+  const fromGrotti = (
+    items: PantryItem[],
+    trouble: 'stopped' | 'unreachable' | null = null,
+    over: Partial<PantryApi> = {},
+  ) =>
+    stub(
+      {
+        getPantry: () =>
+          Promise.resolve({
+            items,
+            grotti: { address: 'https://grotti.example.org', read_at: READ_AT, trouble },
+          }),
+        ...over,
+      },
+      items,
+    )
+
+  const count = (over: Partial<PantryItem['counts'][number]> = {}): PantryItem['counts'][number] => ({
+    place_id: 'pl-2',
+    level: null,
+    amount: null,
+    said: '',
+    by_name: null,
+    at: null,
+    ...over,
+  })
+
+  const IN_TWO = thing({
+    stock_level: 'some',
+    stock_amount: 2.5,
+    counts: [
+      count({ level: 'some', amount: 2, said: '2 kg', by_name: 'Kim', at: '2026-09-17T18:30:00.000Z' }),
+      count({ place_id: 'pl-3', level: 'some', amount: 0.5, said: '500 g' }),
+    ],
+  })
+
+  const counted = () => vi.fn<PantryApi['setPantryStock']>(() => Promise.resolve({ item: IN_TWO }))
+
+  it('says so, with a link to it, and nothing about trouble when there is none', async () => {
+    renderPage(fromGrotti(ITEMS))
+
+    expect((await screen.findByRole('link', { name: 'Kept in Grotti' })).getAttribute('href')).toBe(
+      'https://grotti.example.org/pantry',
+    )
+    expect(screen.queryByText(/This is how it was/)).toBeNull()
+  })
+
+  it('says how old it is when Grotti cannot be reached', async () => {
+    renderPage(fromGrotti(ITEMS, 'unreachable'))
+
+    expect(
+      await screen.findByText(/^Grotti cannot be reached\. This is how it was 17 Sep.* 18:30\.$/),
+    ).toBeTruthy()
+  })
+
+  it('says who can mend it when the connection has stopped', async () => {
+    renderPage(fromGrotti(ITEMS, 'stopped'))
+
+    expect(await screen.findByText(/An organiser has to connect it again\. This is how it was/)).toBeTruthy()
+  })
+
+  it('counts each room of its own, and says who counted which', async () => {
+    const setPantryStock = counted()
+    renderPage(fromGrotti([IN_TWO], null, { setPantryStock }))
+    await counting()
+
+    const hallway = screen.getByRole('group', { name: 'How much Oatmeal is left in the Hallway' })
+    const cellar = screen.getByRole('group', { name: 'How much Oatmeal is left in the Cellar' })
+
+    expect(within(hallway).getByRole('button', { name: 'Some', pressed: true })).toBeTruthy()
+    expect(screen.getAllByText(/Counted by/).map((said) => said.textContent)).toEqual([
+      expect.stringContaining('Counted by Kim'),
+    ])
+
+    fireEvent.click(within(cellar).getByRole('button', { name: 'Out' }))
+
+    await waitFor(() =>
+      expect(setPantryStock).toHaveBeenCalledWith('p-1', { amount: null, level: 'out', place_id: 'pl-3' }),
+    )
+  })
+
+  it('takes an amount for one room', async () => {
+    const setPantryStock = counted()
+    renderPage(fromGrotti([IN_TWO], null, { setPantryStock }))
+    await counting()
+
+    const amount = screen.getByLabelText('How much Oatmeal in the Hallway, in kg')
+    fireEvent.input(amount, { target: { value: '3' } })
+    fireEvent.keyDown(amount, { key: 'Enter' })
+
+    await waitFor(() =>
+      expect(setPantryStock).toHaveBeenCalledWith('p-1', { amount: 3, level: 'some', place_id: 'pl-2' }),
+    )
+  })
+
+  it('counts what is in no room beside what is in one', async () => {
+    const setPantryStock = counted()
+    const item = thing({ counts: [count(), count({ place_id: null, level: 'plenty' })] })
+    renderPage(fromGrotti([item], null, { setPantryStock }))
+    await counting()
+
+    const group = screen.getByRole('group', { name: 'How much Oatmeal is left in no room' })
+    fireEvent.click(within(group).getByRole('button', { name: 'Out' }))
+
+    await waitFor(() =>
+      expect(setPantryStock).toHaveBeenCalledWith('p-1', { amount: null, level: 'out', place_id: null }),
+    )
+  })
+
+  it('counts only the room that is walked', async () => {
+    const setPantryStock = counted()
+    renderPageAt('/pantry?place=pl-3', fromGrotti([IN_TWO], null, { setPantryStock }))
+
+    expect(await screen.findByText('~0.5 kg · also Hallway bucket')).toBeTruthy()
+    await counting()
+
+    expect(screen.queryByRole('group', { name: /Hallway/ })).toBeNull()
+    const group = screen.getByRole('group', { name: 'How much Oatmeal is left in the Cellar' })
+    fireEvent.click(within(group).getByRole('button', { name: 'Plenty' }))
+
+    await waitFor(() =>
+      expect(setPantryStock).toHaveBeenCalledWith('p-1', {
+        amount: null,
+        level: 'plenty',
+        place_id: 'pl-3',
+      }),
+    )
+  })
+
+  it('finds what is not counted in the room that is walked, though it is in another', async () => {
+    const half = thing({
+      stock_level: 'plenty',
+      counts: [count({ level: 'plenty' }), count({ place_id: 'pl-3' })],
+    })
+    const other = thing({ id: 'p-9', name: 'Cumin', counts: [count({ place_id: 'pl-3', level: 'out' })] })
+    renderPageAt('/pantry?place=pl-3', fromGrotti([half, other]))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Not counted' }))
+
+    expect(screen.getByText('Oatmeal')).toBeTruthy()
+    expect(screen.queryByText('Cumin')).toBeNull()
+  })
+
+  it('looks as before with one count, and says which room it is for', async () => {
+    const setPantryStock = counted()
+    const item = thing({ stock_level: 'plenty', counts: [count({ level: 'plenty' })] })
+    renderPage(fromGrotti([item], null, { setPantryStock }))
+    await counting()
+
+    const group = screen.getByRole('group', { name: 'How much Oatmeal is left' })
+    fireEvent.click(within(group).getByRole('button', { name: 'Out' }))
+
+    await waitFor(() =>
+      expect(setPantryStock).toHaveBeenCalledWith('p-1', { amount: null, level: 'out', place_id: 'pl-2' }),
+    )
+  })
+
+  it('says the amounts as they are when they cannot be added up', async () => {
+    const item = thing({
+      stock_level: 'some',
+      counts: [count({ level: 'some', said: '2 pkt + 500 g' }), count({ place_id: 'pl-3', level: 'some' })],
+    })
+    renderPage(fromGrotti([item]))
+
+    expect(await screen.findByText('Hallway bucket · Cellar I · ~2 pkt + 500 g + some')).toBeTruthy()
+    await counting()
+
+    expect(screen.getByText('2 pkt + 500 g')).toBeTruthy()
+  })
+
+  it('names whoever counted in Grotti, who has no account here', async () => {
+    renderPage(
+      fromGrotti([
+        thing({
+          stock_level: 'plenty',
+          counted_at: '2026-09-17T18:30:00.000Z',
+          counted_by_name: 'Kim',
+          counts: [count({ level: 'plenty', by_name: 'Kim', at: '2026-09-17T18:30:00.000Z' })],
+        }),
+      ]),
+    )
+    await counting()
+
+    expect(screen.getByText(/Counted by Kim/)).toBeTruthy()
+  })
+
+  it('marks what is new from Grotti until an admin has saved it', async () => {
+    const updatePantryItem = vi.fn<PantryApi['updatePantryItem']>(() => Promise.resolve({ item: thing() }))
+    renderPage(fromGrotti([thing({ unchecked: true }), ...ITEMS.slice(1)], null, { updatePantryItem }), ADMIN)
+
+    expect(
+      await screen.findAllByText('New from Grotti: kind, unit and allergies are not checked'),
+    ).toHaveLength(1)
+
+    await counting()
+    fireEvent.click(screen.getByLabelText('Edit Oatmeal'))
+    expect(screen.getByText(/Saving says that what is written here is right/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(updatePantryItem).toHaveBeenCalledTimes(1))
+  })
+
+  it('says what Grotti refused, rather than that the name is taken', async () => {
+    const addPantryItem = () => Promise.reject(apiError(409, 'grotti_refused', 'Grotti did not allow that.'))
+    renderPage(fromGrotti(ITEMS, null, { addPantryItem }), ADMIN)
+
+    fireEvent.input(await screen.findByLabelText('What is it?'), { target: { value: 'Oatmeal' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add it' }))
+
+    expect(await screen.findByText('Grotti did not allow that.')).toBeTruthy()
   })
 })

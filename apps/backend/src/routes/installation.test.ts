@@ -10,7 +10,8 @@ import { createSessions } from '../auth/session.ts'
 import { SESSION_COOKIE } from '../auth/viewer.ts'
 import { createConfig } from '../config.ts'
 import { createDb, runMigrations } from '../db/index.ts'
-import { account, accountRole, installation, INSTALLATION_ID } from '../db/schema.ts'
+import { account, accountRole, grottiSetting, installation, INSTALLATION_ID } from '../db/schema.ts'
+import { givens } from '../grotti/burn.testing.ts'
 
 const SECRET = 's'.repeat(40)
 const NOW = '2026-07-02T00:00:00.000Z'
@@ -85,6 +86,19 @@ describe('what this installation calls itself', () => {
     const server = await build()
 
     expect((await readTitle(server)).json().installation.title).toBe('Sage Burner')
+  })
+
+  it('shows the pantry from when it has been moved to Grotti', async () => {
+    const server = await build()
+    const shown = async () =>
+      (await server.inject({ method: 'GET', url: '/api/installation' })).json().installation.shows_pantry
+    expect(await shown()).toBe(false)
+
+    await givens(db()).connection({ moved_at: null })
+    expect(await shown()).toBe(false)
+
+    await db().update(grottiSetting).set({ moved_at: NOW })
+    expect(await shown()).toBe(true)
   })
 
   it('is renamed by an admin, and the public read reflects it', async () => {

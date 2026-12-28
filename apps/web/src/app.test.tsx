@@ -180,6 +180,18 @@ const clientWith = (
   updateBuildItem: () => Promise.reject(new Error('updateBuildItem is not stubbed in this file')),
   deleteBuildItem: () => Promise.reject(new Error('deleteBuildItem is not stubbed in this file')),
   getBringList: () => Promise.reject(new Error('getBringList is not stubbed in this file')),
+  getGrotti: () => Promise.reject(new Error('getGrotti is not stubbed in this file')),
+  connectGrotti: () => Promise.reject(new Error('connectGrotti is not stubbed in this file')),
+  chooseGrottiHousehold: () => Promise.reject(new Error('chooseGrottiHousehold is not stubbed in this file')),
+  moveToGrotti: () => Promise.reject(new Error('moveToGrotti is not stubbed in this file')),
+  disconnectGrotti: () => Promise.reject(new Error('disconnectGrotti is not stubbed in this file')),
+  setBurnShoppingList: () => Promise.reject(new Error('setBurnShoppingList is not stubbed in this file')),
+  getShoppingList: () => Promise.reject(new Error('getShoppingList is not stubbed in this file')),
+  setBuyingFor: () => Promise.reject(new Error('setBuyingFor is not stubbed in this file')),
+  tickShoppingItem: () => Promise.reject(new Error('tickShoppingItem is not stubbed in this file')),
+  untickShoppingItem: () => Promise.reject(new Error('untickShoppingItem is not stubbed in this file')),
+  clearShopping: () => Promise.reject(new Error('clearShopping is not stubbed in this file')),
+  putShoppingAway: () => Promise.reject(new Error('putShoppingAway is not stubbed in this file')),
   getPantry: () => Promise.reject(new Error('getPantry is not stubbed in this file')),
   setPantryStock: () => Promise.reject(new Error('setPantryStock is not stubbed in this file')),
   addPantryItem: () => Promise.reject(new Error('addPantryItem is not stubbed in this file')),
@@ -320,6 +332,23 @@ describe('routing', () => {
       cleanup()
       renderAt(path, admin)
       expect(screen.getByRole('heading', { level: 1 }).textContent, path).not.toBe('Nothing here')
+    }
+  })
+
+  it('routes the pantry, the shopping list and Grotti, which the menu may be hiding', () => {
+    const admin = {
+      status: 'signed-in',
+      account: { id: 'a1', name: null, avatar: null, roles: ['admin', 'member'] },
+    } as const
+
+    for (const [path, heading] of [
+      ['/pantry', 'Pantry'],
+      ['/shopping', 'Shopping list'],
+      ['/admin/grotti', 'Grotti'],
+    ] as const) {
+      cleanup()
+      renderAt(path, admin)
+      expect(screen.getByRole('heading', { level: 1 }).textContent?.trim(), path).toBe(heading)
     }
   })
 

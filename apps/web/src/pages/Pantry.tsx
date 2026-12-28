@@ -1,5 +1,7 @@
 import type {
   AllergyItem,
+  GrottiSource,
+  PantryCount,
   PantryHearts,
   PantryItem,
   PantryKind,
@@ -32,18 +34,21 @@ import { useRef, useState } from 'preact/hooks'
 
 import type { ApiClient } from '../api/client.ts'
 
-import { isApiError } from '../api/client.ts'
+import { isAboutGrotti, isApiError } from '../api/client.ts'
 import { useSelectedBurn } from '../burn.tsx'
 import { Destroy } from '../components/Destroy.tsx'
 import { ErrorText } from '../components/ErrorText.tsx'
+import { GrottiTroubleNote } from '../components/GrottiTroubleNote.tsx'
 import { GuardedPage } from '../components/GuardedPage.tsx'
 import { Heart } from '../components/Heart.tsx'
 import { IconButton } from '../components/IconButton.tsx'
+import { NoPantry } from '../components/NoPantry.tsx'
 import { PantryNote } from '../components/PantryNote.tsx'
 import { PendingButton } from '../components/PendingButton.tsx'
 import { NAMELESS } from '../components/PersonBadge.tsx'
 import { Refreshing } from '../components/Refreshing.tsx'
 import { localMoment } from '../datetime.ts'
+import { useShowsPantry } from '../installation.tsx'
 import { joinFirst, joinLink } from '../joining.ts'
 import { errorMessage, useAction, useLoad } from '../load.ts'
 import { isAdmin, isApproved, useViewer } from '../viewer.tsx'
@@ -82,6 +87,14 @@ const spotted = (item: PantryItem, place: string) => ({
   spot: spotIn(item.places, place) ?? '',
 })
 
+const countIn = (item: PantryItem, placeId: string): PantryCount | undefined =>
+  item.counts.find((count) => count.place_id === placeId)
+
+const levelIn = (item: PantryItem, placeId: string | undefined): StockLevel | null =>
+  placeId === undefined || item.counts.length === 0
+    ? item.stock_level
+    : (countIn(item, placeId)?.level ?? null)
+
 export const shownPantry = (
   items: readonly PantryItem[],
   { filter, search, place }: { filter: PantryFilter; search: string; place?: string },
@@ -91,7 +104,7 @@ export const shownPantry = (
   const shown = items.filter((item) => {
     if (item.withdrawn_at !== null) return false
     if (place !== undefined && spotIn(item.places, place) === undefined) return false
-    if (filter === 'not-counted' && item.stock_level !== null) return false
+    if (filter === 'not-counted' && levelIn(item, place) !== null) return false
     if (filter !== 'all' && filter !== 'not-counted' && item.kind !== filter) return false
 
     return wanted === '' || item.name.toLowerCase().includes(wanted)
@@ -109,7 +122,9 @@ const TAKEN =
   'Something on the list is already called that. Give this one another name, or put the one that was taken off back.'
 
 const nameClash = (fallback: string) => (failure: unknown) =>
-  isApiError(failure) && failure.status === 409 ? TAKEN : errorMessage(failure, fallback)
+  isApiError(failure) && failure.status === 409 && !isAboutGrotti(failure)
+    ? TAKEN
+    : errorMessage(failure, fallback)
 
 interface Placing {
   place_id: string
@@ -136,7 +151,8 @@ const nothing = (): {
   allergies: readonly AllergyItem[]
   places: readonly PantryPlace[]
   buys: readonly SpecialBuy[]
-} => ({ items: [], hearts: new Map(), allergies: [], places: [], buys: [] })
+  grotti: GrottiSource | null
+} => ({ items: [], hearts: new Map(), allergies: [], places: [], buys: [], grotti: null })
 
 const sittingSaid = (on: { meal_label: string; date: string; event_name: string }): string =>
   `${on.event_name}: ${dayName(on.date, 'short')} ${on.meal_label}`
@@ -176,7 +192,10 @@ const toAdjust = (
         promoting.lines.map((line) => [line.id, line.amount === null ? '' : String(line.amount)]),
       )
 
-export const Pantry = ({ api }: { api: PantryApi }) => {
+export const Pantry = ({ api }: { api: PantryApi }) =>
+  useShowsPantry() ? <PantryShown api={api} /> : <NoPantry title="Pantry" />
+
+const PantryShown = ({ api }: { api: PantryApi }) => {
   const viewer = useViewer()
   const admin = isAdmin(viewer)
   const burn = useSelectedBurn()
@@ -198,6 +217,7 @@ export const Pantry = ({ api }: { api: PantryApi }) => {
         allergies: allergies.items,
         places: rooms.places,
         buys: written?.buys ?? [],
+        grotti: all.grotti,
       }
     },
     {
@@ -220,14 +240,20 @@ export const Pantry = ({ api }: { api: PantryApi }) => {
   const [promoted, setPromoted] = useState<string | undefined>(undefined)
   const form = useRef<HTMLFormElement>(null)
 
-  const { items, hearts, allergies, places, buys } = loaded.status === 'ready' ? loaded.data : nothing()
+  const { items, hearts, allergies, places, buys, grotti } =
+    loaded.status === 'ready' ? loaded.data : nothing()
   const here = places.find((one) => one.id === asked)
   const shown = shownPantry(items, { filter, search, place: here?.id })
   const gone = items.filter((item) => item.withdrawn_at !== null)
 
-  const count = (item: PantryItem, level: null | StockLevel, amount: number | null) => {
+  const count = (item: PantryItem, level: null | StockLevel, amount: number | null, held: Held) => {
     run(
-      () => api.setPantryStock(item.id, { amount: level === 'some' ? amount : null, level }),
+      () =>
+        api.setPantryStock(item.id, {
+          amount: level === 'some' ? amount : null,
+          level,
+          ...(held.place_id === undefined ? {} : { place_id: held.place_id }),
+        }),
       'Could not save that count.',
     )
   }
@@ -322,6 +348,8 @@ export const Pantry = ({ api }: { api: PantryApi }) => {
 
       {loaded.status === 'ready' && (
         <>
+          <KeptInGrotti grotti={grotti} />
+
           <label class="field">
             <span>Find a thing</span>
             <input
@@ -367,9 +395,10 @@ export const Pantry = ({ api }: { api: PantryApi }) => {
                       busy={busy}
                       counting={counting}
                       here={here}
+                      held={heldOf(item, { here, places, kept: grotti !== null })}
                       hearts={hearts.get(item.id)}
                       onHeart={(hearting) => wanting(item.id, hearting)}
-                      onCount={(level, amount) => count(item, level, amount)}
+                      onCount={(level, amount, held) => count(item, level, amount, held)}
                       onNeedMore={() => asking(item)}
                       onSpot={(spot) => here !== undefined && putting(item.id, here.id, spot)}
                       onOut={() =>
@@ -432,6 +461,16 @@ export const Pantry = ({ api }: { api: PantryApi }) => {
     </GuardedPage>
   )
 }
+
+const KeptInGrotti = ({ grotti }: { grotti: GrottiSource | null }) =>
+  grotti === null ? null : (
+    <>
+      <p class="form-note">
+        <a href={`${grotti.address}/pantry`}>Kept in Grotti</a>
+      </p>
+      <GrottiTroubleNote trouble={grotti.trouble} read_at={grotti.read_at} />
+    </>
+  )
 
 const KindChips = ({
   filter,
@@ -764,12 +803,73 @@ const TakenOff = ({
   )
 }
 
-const countedBy = (item: PantryItem): string | undefined => {
-  if (item.counted_at === null) return undefined
+export interface Held {
+  key: string
+  place_id: string | null | undefined
+  room: string | undefined
+  level: StockLevel | null
+  amount: number | null
+  said: string
+  counted: string | undefined
+}
 
-  const who = item.counted_by === null ? 'somebody who has left' : (item.counted_by_name ?? NAMELESS)
+const countedBy = ({
+  at,
+  by,
+  by_name,
+}: {
+  at: string | null
+  by: string | null
+  by_name: string | null
+}): string | undefined => {
+  if (at === null) return undefined
 
-  return `Counted by ${who} · ${localMoment(item.counted_at)}`
+  const who = by_name ?? (by === null ? 'somebody who has left' : NAMELESS)
+
+  return `Counted by ${who} · ${localMoment(at)}`
+}
+
+const NO_ROOM = 'no room'
+
+const asHeld = (count: PantryCount, room: string): Held => ({
+  key: count.place_id ?? NO_ROOM,
+  place_id: count.place_id,
+  room,
+  level: count.level,
+  amount: count.amount,
+  said: count.said,
+  counted: countedBy({ at: count.at, by: null, by_name: count.by_name }),
+})
+
+const inAll = (item: PantryItem, placeId: string | null | undefined): Held => ({
+  key: 'all',
+  place_id: placeId,
+  room: undefined,
+  level: item.stock_level,
+  amount: item.stock_amount,
+  said: item.counts[0]?.said ?? '',
+  counted: countedBy({ at: item.counted_at, by: item.counted_by, by_name: item.counted_by_name }),
+})
+
+export const heldOf = (
+  item: PantryItem,
+  { here, places, kept }: { here: PantryPlace | undefined; places: readonly PantryPlace[]; kept: boolean },
+): readonly Held[] => {
+  const [first, ...others] = item.counts
+
+  if (first === undefined) return [inAll(item, kept ? here?.id : undefined)]
+
+  if (here !== undefined) {
+    const uncounted = { place_id: here.id, level: null, amount: null, said: '', by_name: null, at: null }
+
+    return [asHeld(countIn(item, here.id) ?? uncounted, here.name)]
+  }
+
+  if (others.length === 0) return [inAll(item, first.place_id)]
+
+  return item.counts.map((count) =>
+    asHeld(count, places.find((place) => place.id === count.place_id)?.name ?? NO_ROOM),
+  )
 }
 
 const askedFor = (item: PantryItem): string | undefined => {
@@ -782,17 +882,36 @@ const askedFor = (item: PantryItem): string | undefined => {
     : `Need more, asked by ${item.need_more.by_name ?? NAMELESS} · ${when}`
 }
 
-const countSaid = (item: PantryItem): string => {
-  if (item.stock_level === null) return ''
-  if (item.stock_level !== 'some') return stockLevelLabel[item.stock_level].toLowerCase()
+const amountSaid = ({ amount, said }: Pick<Held, 'amount' | 'said'>, unit: string): string => {
+  if (amount !== null) return `${amount} ${unit}`
 
-  return item.stock_amount === null ? 'some' : `~${item.stock_amount} ${item.unit}`
+  return said
 }
 
-const stateSaid = (item: PantryItem, where: string): string =>
-  [where, countSaid(item), item.need_more === null ? '' : 'need more']
+const countSaid = (item: PantryItem, held: readonly Held[]): string => {
+  const inRoom = held.length === 1 ? held[0] : undefined
+  const level = inRoom === undefined ? item.stock_level : inRoom.level
+  if (level === null) return ''
+  if (level !== 'some') return stockLevelLabel[level].toLowerCase()
+
+  const amounts =
+    inRoom === undefined && item.stock_amount === null
+      ? held.filter((one) => one.level === 'some').map((one) => amountSaid(one, item.unit))
+      : [amountSaid(inRoom ?? { amount: item.stock_amount, said: '' }, item.unit)]
+
+  return amounts.every((amount) => amount === '')
+    ? 'some'
+    : `~${amounts.map((amount) => (amount === '' ? 'some' : amount)).join(' + ')}`
+}
+
+const stateSaid = (item: PantryItem, held: readonly Held[], where: string, inRoom: boolean): string => {
+  const place = inRoom && where !== '' ? `also ${where}` : where
+  const much = countSaid(item, held)
+
+  return [...(inRoom ? [much, place] : [place, much]), item.need_more === null ? '' : 'need more']
     .filter((part) => part !== '')
     .join(' · ')
+}
 
 const Row = ({
   item,
@@ -800,6 +919,7 @@ const Row = ({
   busy,
   counting,
   here,
+  held,
   hearts,
   onCount,
   onEdit,
@@ -814,8 +934,9 @@ const Row = ({
   busy: boolean
   counting: boolean
   here: PantryPlace | undefined
+  held: readonly Held[]
   hearts: PantryHearts | undefined
-  onCount: (level: null | StockLevel, amount: number | null) => void
+  onCount: OnCount
   onEdit: () => void
   onHeart: (hearting: boolean) => void
   onNeedMore: () => void
@@ -824,7 +945,7 @@ const Row = ({
   onWithdraw: () => void
 }) => {
   const where = here === undefined ? whereSaid(item.places) : elsewhere(item, here.id)
-  const state = stateSaid(item, where)
+  const state = stateSaid(item, held, where, here !== undefined && item.counts.length > 0)
 
   return (
     <>
@@ -842,6 +963,7 @@ const Row = ({
         <strong>{item.name}</strong>
         <span class="pantry-kind">{pantryKindLabel[item.kind]}</span>
         <PantryNote what={item.name} note={item.note} />
+        {item.unchecked && <span class="pantry-unchecked">{UNCHECKED}</span>}
         {item.allergies.map((tag) => (
           <span key={tag.id} class="allergy-tag">
             {tag.label}
@@ -863,6 +985,7 @@ const Row = ({
       {counting && (
         <Counting
           item={item}
+          held={held}
           admin={admin}
           busy={busy}
           where={where}
@@ -876,8 +999,13 @@ const Row = ({
   )
 }
 
+type OnCount = (level: null | StockLevel, amount: number | null, held: Held) => void
+
+const UNCHECKED = 'New from Grotti: kind, unit and allergies are not checked'
+
 const Counting = ({
   item,
+  held,
   admin,
   busy,
   where,
@@ -887,56 +1015,58 @@ const Counting = ({
   onWithdraw,
 }: {
   item: PantryItem
+  held: readonly Held[]
   admin: boolean
   busy: boolean
   where: string
-  onCount: (level: null | StockLevel, amount: number | null) => void
+  onCount: OnCount
   onEdit: () => void
   onNeedMore: () => void
   onWithdraw: () => void
 }) => {
-  const said = countedBy(item)
   const asked = askedFor(item)
+  const [first, ...others] = held
+
+  const needMore = (
+    <p class="stock-steps">
+      <button
+        type="button"
+        class={item.need_more === null ? 'stock-step' : 'stock-step is-on'}
+        aria-pressed={item.need_more !== null}
+        aria-label={`${item.need_more === null ? 'Ask for more' : 'Stop asking for more'} ${item.name}`}
+        disabled={busy}
+        onClick={onNeedMore}
+      >
+        Need more
+      </button>
+    </p>
+  )
 
   return (
     <>
       {where !== '' && <p class="form-note">{where}</p>}
-      {said !== undefined && <p class="form-note">{said}</p>}
+      {others.length === 0 && first?.counted !== undefined && <p class="form-note">{first.counted}</p>}
       {asked !== undefined && <p class="form-note">{asked}</p>}
 
-      <div class="stock-choice">
-        <p class="stock-steps" role="group" aria-label={`How much ${item.name} is left`}>
-          {stockLevels.map((level) => (
-            <button
-              key={level}
-              type="button"
-              class={item.stock_level === level ? 'stock-step is-on' : 'stock-step'}
-              aria-pressed={item.stock_level === level}
-              disabled={busy}
-              onClick={() => onCount(item.stock_level === level ? null : level, item.stock_amount)}
-            >
-              {stockLevelLabel[level]}
-            </button>
-          ))}
-
-          {item.stock_level === 'some' && (
-            <Amount item={item} busy={busy} onAmount={(amount) => onCount('some', amount)} />
-          )}
-        </p>
-
-        <p class="stock-steps">
-          <button
-            type="button"
-            class={item.need_more === null ? 'stock-step' : 'stock-step is-on'}
-            aria-pressed={item.need_more !== null}
-            aria-label={`${item.need_more === null ? 'Ask for more' : 'Stop asking for more'} ${item.name}`}
-            disabled={busy}
-            onClick={onNeedMore}
-          >
-            Need more
-          </button>
-        </p>
-      </div>
+      {first !== undefined && others.length === 0 ? (
+        <div class="stock-choice">
+          <Steps key={first.key} item={item} held={first} busy={busy} onCount={onCount} />
+          {needMore}
+        </div>
+      ) : (
+        <>
+          <ul class="stock-rooms">
+            {held.map((one) => (
+              <li key={one.key}>
+                <span class="stock-room">{one.room}</span>
+                <Steps item={item} held={one} busy={busy} onCount={onCount} />
+                {one.counted !== undefined && <span class="form-note">{one.counted}</span>}
+              </li>
+            ))}
+          </ul>
+          <div class="stock-choice">{needMore}</div>
+        </>
+      )}
 
       {admin && (
         <p class="pantry-actions">
@@ -947,6 +1077,53 @@ const Counting = ({
     </>
   )
 }
+
+const whereCounted = ({ place_id, room }: Held): string => {
+  if (room === undefined) return ''
+
+  return place_id === null ? ` in ${NO_ROOM}` : ` in the ${room}`
+}
+
+const Steps = ({
+  item,
+  held,
+  busy,
+  onCount,
+}: {
+  item: PantryItem
+  held: Held
+  busy: boolean
+  onCount: OnCount
+}) => (
+  <p class="stock-steps" role="group" aria-label={`How much ${item.name} is left${whereCounted(held)}`}>
+    {stockLevels.map((level) => (
+      <button
+        key={level}
+        type="button"
+        class={held.level === level ? 'stock-step is-on' : 'stock-step'}
+        aria-pressed={held.level === level}
+        disabled={busy}
+        onClick={() => onCount(held.level === level ? null : level, held.amount, held)}
+      >
+        {stockLevelLabel[level]}
+      </button>
+    ))}
+
+    {held.level === 'some' && (
+      <Amount
+        key={String(held.amount)}
+        label={`How much ${item.name}${whereCounted(held)}, in ${item.unit}`}
+        amount={held.amount}
+        unit={item.unit}
+        busy={busy}
+        onAmount={(amount) => onCount('some', amount, held)}
+      />
+    )}
+    {held.level === 'some' && held.amount === null && held.said !== '' && (
+      <span class="form-note">{held.said}</span>
+    )}
+  </p>
+)
 
 const NO_BOX = 'no box'
 
@@ -1150,20 +1327,24 @@ const PutSomethingHere = ({
 }
 
 const Amount = ({
-  item,
+  label,
+  amount,
+  unit,
   busy,
   onAmount,
 }: {
-  item: PantryItem
+  label: string
+  amount: number | null
+  unit: string
   busy: boolean
   onAmount: (amount: number | null) => void
 }) => {
-  const [typed, setTyped] = useState(item.stock_amount === null ? '' : String(item.stock_amount))
+  const [typed, setTyped] = useState(amount === null ? '' : String(amount))
 
   const save = () => {
     const wanted = typed.trim() === '' ? null : Number(typed)
     if (wanted !== null && (Number.isNaN(wanted) || wanted < 0)) return
-    if (wanted === item.stock_amount) return
+    if (wanted === amount) return
 
     onAmount(wanted)
   }
@@ -1175,7 +1356,7 @@ const Amount = ({
         min={0}
         step="any"
         inputMode="decimal"
-        aria-label={`How much ${item.name}, in ${item.unit}`}
+        aria-label={label}
         disabled={busy}
         value={typed}
         onInput={(entered) => setTyped(entered.currentTarget.value)}
@@ -1187,7 +1368,7 @@ const Amount = ({
           }
         }}
       />
-      <span>{item.unit}</span>
+      <span>{unit}</span>
     </span>
   )
 }
@@ -1284,6 +1465,13 @@ const ItemFields = ({
 
   return (
     <div class="pantry-edit">
+      {item.unchecked && (
+        <p class="form-note">
+          This came from Grotti, which knows neither kind nor allergies. Saving says that what is written here
+          is right.
+        </p>
+      )}
+
       <label class="field">
         <span>Name</span>
         <input

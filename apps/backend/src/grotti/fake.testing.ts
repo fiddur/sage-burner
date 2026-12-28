@@ -1,0 +1,500 @@
+import type { ActingFor, Ask, Asking, Refusal, Stamp } from './api.ts'
+
+interface FakeStock {
+  place_id: string | null
+  level: string
+  amounts: { amount: number; unit: string | null }[]
+  counted_by: { name: string } | null
+  counted_at: string | null
+  spot: string
+}
+
+interface FakeThing {
+  id: string
+  household_id: string
+  seq: number
+  name: string
+  other_names: string[]
+  note: string
+  stock: FakeStock[]
+  also_ids: string[]
+  removed: object | null
+}
+
+interface FakePart {
+  key?: string
+  kind: 'added' | 'need'
+  by: { name: string }
+  label: string | null
+  amount: number | null
+  unit: string | null
+}
+
+interface FakeItem {
+  id: string
+  list_id: string
+  name: string
+  thing_id: string | null
+  parts: FakePart[]
+  total: { amount: number; unit: string | null }[]
+  to_buy: { amount: number; unit: string | null }[]
+  bought: { by: { name: string }; amount: number | null; unit: string | null }[]
+  enough: boolean
+  ticks: { by: { name: string }; at: string }[]
+  comments: unknown[]
+  kept: null
+  removed: object | null
+  also_ids: string[]
+}
+
+interface Sent {
+  name?: string
+  room?: string
+  note?: string
+  things?: { id: string; name: string; note?: string }[]
+  place_id?: string | null
+  level?: string
+  amount?: number
+  unit?: string
+  spot?: string
+  acting_for?: ActingFor
+  change?: Stamp
+  needs?: { key: string; name: string; thing_id?: string; amount?: number; unit?: string; label?: string }[]
+  items?: {
+    id?: string
+    item_id?: string
+    name?: string
+    thing_id?: string
+    place_id?: string
+    amount?: number
+    unit?: string
+  }[]
+  item_ids?: string[]
+}
+
+const ORGANISER = 'Organiser'
+
+const refused = (status: number, code: string): Refusal => ({ ok: false, why: 'refused', status, code })
+
+/** Speaks as Grotti's API does, with the merging, units and needs that are bought left out. */
+export const createFakeGrotti = ({
+  at = '2026-09-18T12:00:00.000Z',
+  role = 'runs',
+  rights = ['lists:write', 'pantry:write', 'people:act', 'households:write'],
+} = {}) => {
+  const asked: Asking[] = []
+  const places: { id: string; name: string; room: string }[] = []
+  const things: FakeThing[] = []
+  const lists: { id: string; name: string; gone?: boolean }[] = []
+  const items: FakeItem[] = []
+  const log: { seq: number; kind: string; thing_id: string | null }[] = []
+  const stamps = new Set<string>()
+  let seq = 0
+  let made = 0
+  let down: Refusal | undefined
+  let started_over = 0
+
+  const nextId = (what: string) => `${what}-${(made += 1)}`
+
+  const note = (kind: string, thing_id: string | null = null) => {
+    seq += 1
+    log.push({ seq, kind, thing_id })
+
+    return seq
+  }
+
+  const who = (sent: Sent) => ({ name: sent.acting_for?.name ?? ORGANISER })
+
+  const household = () => ({ id: 'house', name: 'The house', role, places })
+
+  const written = (...changed: FakeThing[]) => ({
+    changes: changed.map((thing) => ({ kind: 'thing', thing })),
+    seen: seq,
+  })
+
+  const touched = (thing: FakeThing) => {
+    thing.seq = note('thing', thing.id)
+
+    return thing
+  }
+
+  const thingOf = (id: string) => things.find((one) => one.id === id || one.also_ids.includes(id))
+
+  const key = (name: string) => name.trim().toLowerCase()
+
+  const thingNamed = (name: string) =>
+    things.find((one) => one.removed === null && [one.name, ...one.other_names].map(key).includes(key(name)))
+
+  const addThing = ({ id, name, note: said = '' }: { id: string; name: string; note?: string }) => {
+    const there = thingOf(id) ?? thingNamed(name)
+    if (there !== undefined) {
+      if (there.id !== id && !there.also_ids.includes(id)) there.also_ids.push(id)
+
+      return touched(there)
+    }
+
+    const thing: FakeThing = {
+      id,
+      household_id: 'house',
+      seq: 0,
+      name,
+      other_names: [],
+      note: said,
+      stock: [],
+      also_ids: [],
+      removed: null,
+    }
+    things.push(thing)
+
+    return touched(thing)
+  }
+
+  const count = (thing: FakeThing, sent: Sent) => {
+    const place_id = sent.place_id ?? null
+    const held = thing.stock.find((one) => one.place_id === place_id)
+    const counted_at = sent.change?.made_at ?? at
+    const stock: FakeStock = held ?? {
+      place_id,
+      level: 'not_counted',
+      amounts: [],
+      counted_by: null,
+      counted_at: null,
+      spot: '',
+    }
+    if (held === undefined) thing.stock.push(stock)
+    if (sent.spot !== undefined) stock.spot = sent.spot
+
+    if (stock.counted_at === null || stock.counted_at <= counted_at) {
+      stock.level = sent.level ?? 'some'
+      stock.amounts = sent.amount === undefined ? [] : [{ amount: sent.amount, unit: sent.unit ?? null }]
+      stock.counted_by = who(sent)
+      stock.counted_at = counted_at
+    }
+
+    return touched(thing)
+  }
+
+  const blank = (list_id: string, id: string, name: string, thing_id: string | null): FakeItem => ({
+    id,
+    list_id,
+    name,
+    thing_id,
+    parts: [],
+    total: [],
+    to_buy: [],
+    bought: [],
+    enough: false,
+    ticks: [],
+    comments: [],
+    kept: null,
+    removed: null,
+    also_ids: [],
+  })
+
+  const onList = (list_id: string, name: string, thing_id: string | null) =>
+    items.find(
+      (one) =>
+        one.list_id === list_id &&
+        one.removed === null &&
+        (thing_id === null ? key(one.name) === key(name) : one.thing_id === thing_id),
+    )
+
+  const partOf = ({ key: said, label, amount, unit }: NonNullable<Sent['needs']>[number]): FakePart => ({
+    key: said,
+    kind: 'need',
+    by: { name: 'Sage Burner' },
+    label: label ?? null,
+    amount: amount ?? null,
+    unit: unit ?? null,
+  })
+
+  const replaceNeeds = (list_id: string, needs: NonNullable<Sent['needs']>) => {
+    const keys = needs.map((need) => need.key)
+    if (new Set(keys).size !== keys.length) return refused(400, 'bad_request')
+
+    for (const item of items.filter((one) => one.list_id === list_id)) {
+      item.parts = item.parts.filter((part) => part.kind !== 'need')
+    }
+
+    for (const need of needs) {
+      const thing_id =
+        (need.thing_id === undefined ? thingNamed(need.name) : thingOf(need.thing_id))?.id ?? null
+      const item = onList(list_id, need.name, thing_id) ?? blank(list_id, nextId('item'), need.name, thing_id)
+      if (!items.includes(item)) items.push(item)
+
+      item.parts.push(partOf(need))
+    }
+
+    for (const item of items.filter((one) => one.list_id === list_id && one.parts.length === 0)) {
+      if (item.ticks.length === 0) item.removed ??= {}
+    }
+
+    for (const item of items) {
+      item.total = item.parts.flatMap(({ amount, unit }) => (amount === null ? [] : [{ amount, unit }]))
+      item.to_buy = item.total
+    }
+
+    return { ok: true as const, value: written() }
+  }
+
+  const listed = (id: string) => ({
+    list: { id, name: lists.find((one) => one.id === id)?.name ?? '' },
+    items: items.filter((one) => one.list_id === id && one.removed === null),
+    seen: seq,
+  })
+
+  const ok = (value: unknown) => ({ ok: true as const, value })
+
+  const itemIn = (id: string) =>
+    items.find((one) => one.removed === null && (one.id === id || one.also_ids.includes(id)))
+
+  const takeOff = (list_id: string, ids: readonly (string | undefined)[]) => {
+    const taken = items.filter(
+      (one) => one.list_id === list_id && ids.includes(one.id) && one.ticks.length > 0,
+    )
+    for (const one of taken) one.removed = {}
+
+    return taken
+  }
+
+  const putAway = (list_id: string, sent: Sent) => {
+    const taken = takeOff(
+      list_id,
+      (sent.items ?? []).map((one) => one.item_id),
+    )
+
+    return written(
+      ...taken.flatMap((one) => {
+        const thing = one.thing_id === null ? undefined : thingOf(one.thing_id)
+        const { place_id, amount, unit } = sent.items?.find((entry) => entry.item_id === one.id) ?? {}
+
+        return thing === undefined
+          ? []
+          : [count(thing, { place_id, amount, unit, level: 'some', acting_for: sent.acting_for })]
+      }),
+    )
+  }
+
+  const addItems = (list_id: string, sent: Sent) => {
+    if (sent.change !== undefined && stamps.has(sent.change.id)) return
+    if (sent.change !== undefined) stamps.add(sent.change.id)
+
+    for (const { id = nextId('item'), name = '', thing_id: wanted } of sent.items ?? []) {
+      const thing_id = wanted === undefined ? null : (thingOf(wanted)?.id ?? null)
+      const there = onList(list_id, name, thing_id)
+      const item = there ?? blank(list_id, id, name, thing_id)
+      if (there === undefined) items.push(item)
+      else there.also_ids.push(id)
+      item.parts.push({ kind: 'added', by: who(sent), label: null, amount: null, unit: null })
+    }
+  }
+
+  const changesAfter = (after: number) => ({
+    changes: log
+      .filter((one) => one.seq > after)
+      .map(({ kind, thing_id }) => ({
+        kind,
+        household_id: 'house',
+        thing: things.find((one) => one.id === thing_id) ?? null,
+      })),
+    seen: seq,
+    more: false,
+    start_over: after < started_over,
+  })
+
+  const onThing =
+    (deed: (thing: FakeThing, sent: Sent) => FakeThing, onRemoved = false) =>
+    ([id = '']: string[], sent: Sent) => {
+      const thing = thingOf(id)
+      if (thing === undefined) return refused(404, 'not_found')
+      if (thing.removed !== null && !onRemoved) return refused(410, 'deleted')
+
+      return ok(written(deed(thing, sent)))
+    }
+
+  const onAList =
+    (deed: (list_id: string, sent: Sent) => ReturnType<typeof ok> | Refusal) =>
+    ([id = '']: string[], sent: Sent) => {
+      const list = lists.find((one) => one.id === id)
+      if (list === undefined) return refused(404, 'not_found')
+
+      return list.gone === true ? refused(410, 'deleted') : deed(id, sent)
+    }
+
+  const onAnItem =
+    (deed: (item: FakeItem, sent: Sent) => void) =>
+    ([list_id = '', id = '']: string[], sent: Sent) => {
+      const item = itemIn(id)
+      if (item === undefined || item.list_id !== list_id) return refused(404, 'not_found')
+      deed(item, sent)
+
+      return ok(written())
+    }
+
+  type Handler = (ids: string[], sent: Sent, query: URLSearchParams) => ReturnType<typeof ok> | Refusal
+
+  const routes: [string, RegExp, Handler][] = [
+    ['GET', /^\/api\/me$/u, () => ok({ name: ORGANISER, rights: [...rights] })],
+    ['GET', /^\/api\/changes$/u, (_ids, _sent, query) => ok(changesAfter(Number(query.get('after'))))],
+    ['GET', /^\/api\/households$/u, () => ok({ households: [household()] })],
+    ['GET', /^\/api\/households\/house$/u, () => ok(household())],
+    [
+      'GET',
+      /^\/api\/households\/house\/pantry$/u,
+      () => ok({ places, things: things.filter((one) => one.removed === null), seen: seq }),
+    ],
+    [
+      'POST',
+      /^\/api\/households\/house\/places$/u,
+      (_ids, { name = '', room = '' }) => {
+        if (role !== 'runs') return refused(403, 'not_allowed')
+        places.push({ id: nextId('place'), name, room })
+        note('household')
+
+        return ok(household())
+      },
+    ],
+    [
+      'POST',
+      /^\/api\/households\/house\/things$/u,
+      (_ids, sent) => ok(written(...(sent.things ?? []).map(addThing))),
+    ],
+    [
+      'PATCH',
+      /^\/api\/things\/([^/]+)$/u,
+      onThing((thing, sent) => {
+        thing.name = sent.name ?? thing.name
+        thing.note = sent.note ?? thing.note
+
+        return touched(thing)
+      }),
+    ],
+    [
+      'POST',
+      /^\/api\/things\/([^/]+)\/remove$/u,
+      onThing((thing) => {
+        thing.removed = {}
+
+        return touched(thing)
+      }),
+    ],
+    [
+      'POST',
+      /^\/api\/things\/([^/]+)\/restore$/u,
+      onThing((thing) => {
+        thing.removed = null
+
+        return touched(thing)
+      }, true),
+    ],
+    ['PUT', /^\/api\/things\/([^/]+)\/stock$/u, onThing(count)],
+    ['GET', /^\/api\/lists$/u, () => ok({ lists: lists.filter((one) => one.gone !== true) })],
+    [
+      'POST',
+      /^\/api\/lists$/u,
+      (_ids, { name = '' }) => {
+        const list = { id: nextId('list'), name }
+        lists.push(list)
+
+        return ok(listed(list.id))
+      },
+    ],
+    ['GET', /^\/api\/lists\/([^/]+)$/u, onAList((id) => ok(listed(id)))],
+    ['PUT', /^\/api\/lists\/([^/]+)\/needs$/u, onAList((id, sent) => replaceNeeds(id, sent.needs ?? []))],
+    [
+      'POST',
+      /^\/api\/lists\/([^/]+)\/items$/u,
+      onAList((id, sent) => {
+        addItems(id, sent)
+
+        return ok(written())
+      }),
+    ],
+    [
+      'POST',
+      /^\/api\/lists\/([^/]+)\/clear$/u,
+      onAList((id, sent) => {
+        takeOff(id, sent.item_ids ?? [])
+
+        return ok(written())
+      }),
+    ],
+    ['POST', /^\/api\/lists\/([^/]+)\/put-away$/u, onAList((id, sent) => ok(putAway(id, sent)))],
+    [
+      'POST',
+      /^\/api\/lists\/([^/]+)\/items\/([^/]+)\/tick$/u,
+      onAnItem((item, sent) => {
+        item.ticks = [{ by: who(sent), at }]
+      }),
+    ],
+    [
+      'POST',
+      /^\/api\/lists\/([^/]+)\/items\/([^/]+)\/untick$/u,
+      onAnItem((item) => {
+        item.ticks = []
+      }),
+    ],
+    [
+      'POST',
+      /^\/api\/lists\/([^/]+)\/items\/([^/]+)\/remove$/u,
+      onAnItem((item) => {
+        item.removed = {}
+      }),
+    ],
+  ]
+
+  const answer = ({ method, path, body }: Asking) => {
+    const [route = '', query = ''] = path.split('?')
+    const sent: Sent = typeof body === 'object' && body !== null ? body : {}
+
+    for (const [on, pattern, handler] of routes) {
+      const found = on === method ? pattern.exec(route) : null
+      if (found !== null) {
+        return handler(found.slice(1).map(decodeURIComponent), sent, new URLSearchParams(query))
+      }
+    }
+
+    return refused(404, 'not_found')
+  }
+
+  const ask: Ask = async (asking) => {
+    if (down !== undefined) return down
+    asked.push(asking)
+
+    return structuredClone(answer(asking))
+  }
+
+  return {
+    ask,
+    asked,
+    places,
+    things,
+    lists,
+    items,
+    addThing: (name: string) => addThing({ id: nextId('thing'), name }),
+    addPlace: (name: string, room = '') => {
+      const place = { id: nextId('place'), name, room }
+      places.push(place)
+      note('household')
+
+      return place
+    },
+    addList: (name: string) => {
+      const list = { id: nextId('list'), name }
+      lists.push(list)
+
+      return list
+    },
+    count: (thing: FakeThing, sent: Sent) => count(thing, sent),
+    touched,
+    breaks: (why: 'stopped' | 'unreachable' | undefined) => {
+      down = why === undefined ? undefined : { ok: false, why }
+    },
+    startsOver: () => {
+      started_over = seq + 1
+      seq += 1
+    },
+  }
+}
+
+export type FakeGrotti = ReturnType<typeof createFakeGrotti>

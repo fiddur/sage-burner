@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest'
 
+import type { ShoppingItem } from './schemas/grotti.ts'
 import type { Eater, Shoppable, ShoppingRow, Sitting, SittingLine, Staying } from './shopping.ts'
 
 import {
   askedSaid,
   buySaid,
   cannotEat,
+  grottiListText,
+  grottiSections,
   haveSaid,
   headcountOn,
   placesSaid,
+  reasonSaid,
   roundUp,
   scaled,
   shoppingSections,
@@ -644,5 +648,67 @@ describe('the key two special buys are one purchase under', () => {
 
   it('keeps the same name in two units apart', () => {
     expect(specialKey({ name: 'Saffron', unit: 'g' })).not.toBe(specialKey({ name: 'Saffron', unit: 'pcs' }))
+  })
+})
+
+describe('a list kept in Grotti', () => {
+  const kept = (over: Partial<ShoppingItem> = {}): ShoppingItem => ({
+    id: 'g-1',
+    name: 'Oatmeal',
+    pantry_item_id: 'p-1',
+    reasons: [],
+    needed: [],
+    to_buy: [],
+    bought: [],
+    enough: false,
+    kept: false,
+    ticked: null,
+    ...over,
+  })
+
+  const ITEMS = [
+    kept({
+      to_buy: [{ amount: 1.5, unit: 'kg' }],
+      reasons: [
+        { kind: 'need', label: 'Sat 1 Dinner: Soup', amount: 2, unit: 'kg', by_name: null },
+        { kind: 'added', label: null, amount: null, unit: 'pcs', by_name: 'Kim' },
+      ],
+    }),
+    kept({ id: 'g-2', name: 'Rice', pantry_item_id: null, enough: true }),
+    kept({ id: 'g-3', name: 'Salt', ticked: { by_name: 'Kim', at: '2026-08-01T10:00:00.000Z' } }),
+    kept({ id: 'g-4', name: 'Saffron', pantry_item_id: null }),
+  ]
+
+  it('tells what to buy from what is at home and what is in the cart', () => {
+    const sections = grottiSections(ITEMS)
+
+    expect(names(sections.to_buy)).toEqual(['Oatmeal', 'Saffron'])
+    expect(names(sections.at_home)).toEqual(['Rice'])
+    expect(names(sections.in_cart)).toEqual(['Salt'])
+  })
+
+  it('keeps what is ticked in the cart, also when there is enough of it at home', () => {
+    const [ticked] = [kept({ enough: true, ticked: { by_name: 'Kim', at: '2026-08-01T10:00:00.000Z' } })]
+
+    expect(names(grottiSections([ticked]).in_cart)).toEqual(['Oatmeal'])
+    expect(grottiSections([ticked]).at_home).toEqual([])
+  })
+
+  it('says why a thing is on it, with the amount where there is one', () => {
+    const why = { amount: 2, unit: 'kg', label: null, by_name: 'Kim' }
+
+    expect(reasonSaid({ ...why, kind: 'need', label: 'Sat 1 Dinner', by_name: null })).toBe(
+      'Sat 1 Dinner 2 kg',
+    )
+    expect(reasonSaid({ ...why, kind: 'need', label: '14 want it', amount: null })).toBe('14 want it')
+    expect(reasonSaid({ ...why, kind: 'added' })).toBe('2 kg added by Kim')
+    expect(reasonSaid({ ...why, kind: 'added', amount: null, by_name: null })).toBe('added by somebody')
+    expect(reasonSaid({ ...why, kind: 'total' })).toBe('2 kg in all, says Kim')
+  })
+
+  it('copies as text only what is still to buy', () => {
+    expect(grottiListText(ITEMS, (item) => (item.pantry_item_id === null ? '' : 'Hallway bucket'))).toBe(
+      '- Oatmeal · 1.5 kg · Sat 1 Dinner: Soup 2 kg · added by Kim · Hallway bucket\n- Saffron',
+    )
   })
 })

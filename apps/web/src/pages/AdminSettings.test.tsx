@@ -26,6 +26,7 @@ const stub = (over: Partial<AdminSettingsApi> = {}): AdminSettingsApi => ({
         sends_email: false,
         knows_own_address: true,
         social_logins: [],
+        shows_pantry: false,
       },
     }),
   getMapLink: () => Promise.resolve({ map: { url: null } }),
@@ -101,6 +102,7 @@ describe('AdminSettings', () => {
           sends_email: false,
           knows_own_address: true,
           social_logins: [],
+          shows_pantry: false,
         },
       }),
     )
@@ -123,6 +125,7 @@ describe('AdminSettings', () => {
           sends_email: false,
           knows_own_address: true,
           social_logins: [],
+          shows_pantry: false,
         },
       }),
     )
@@ -144,6 +147,7 @@ describe('AdminSettings', () => {
           sends_email: false,
           knows_own_address: true,
           social_logins: [],
+          shows_pantry: false,
         },
       }),
     )
@@ -173,6 +177,7 @@ describe('AdminSettings', () => {
                     sends_email: false,
                     knows_own_address: true,
                     social_logins: [],
+                    shows_pantry: false,
                   },
                 }),
             })}
@@ -217,6 +222,7 @@ describe('AdminSettings', () => {
           sends_email: false,
           knows_own_address: true,
           social_logins: [],
+          shows_pantry: false,
         },
       }),
     )
@@ -237,6 +243,7 @@ describe('AdminSettings', () => {
           sends_email: false,
           knows_own_address: true,
           social_logins: [],
+          shows_pantry: false,
         },
       }),
     )

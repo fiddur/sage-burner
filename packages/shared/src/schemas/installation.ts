@@ -11,6 +11,7 @@ export const installationSchema = z.object({
   sends_email: z.boolean(),
   knows_own_address: z.boolean(),
   social_logins: z.array(z.enum(oauthProviders)),
+  shows_pantry: z.boolean(),
 })
 
 export const installationResponseSchema = z.object({
@@ -24,6 +25,7 @@ export const installationUpdateSchema = installationSchema
     sends_email: true,
     knows_own_address: true,
     social_logins: true,
+    shows_pantry: true,
   })
   .partial()
   .strict()

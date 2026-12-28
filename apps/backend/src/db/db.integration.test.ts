@@ -2497,3 +2497,84 @@ describe('the faq-cards migration', () => {
     }
   })
 })
+
+const GROTTI = '20261228090000_grotti'
+
+describe('letting Grotti keep the pantry', () => {
+  const beforeGrotti = () => {
+    const fresh = createDb({ url: ':memory:' })
+    const { staged, kept } = stagedThrough(GROTTI)
+    expect(kept).not.toContain(GROTTI)
+
+    runMigrations(fresh, staged)
+    fresh.client.exec(`
+      INSERT INTO account (id, email, name, created_at) VALUES ('a-ada', 'ada@example.org', 'Ada', '${NOW}');
+      INSERT INTO event (id, name, slug, start_date, end_date, member_cap, created_at)
+        VALUES ('e-1', 'Summer', 'summer', '2026-08-01', '2026-08-03', 20, '${NOW}');
+      INSERT INTO attendance (id, event_id, account_id, joined_at) VALUES ('at-1', 'e-1', 'a-ada', '${NOW}');
+      INSERT INTO meal (id, event_id, date, at, label, kind) VALUES ('m-1', 'e-1', '2026-08-01', '18:00', 'Dinner', 'meal');
+      INSERT INTO pantry_place (id, "order", name) VALUES ('p-shed', 9, 'Shed');
+      INSERT INTO pantry_item (id, kind, name, unit, stock_level, stock_amount, counted_by, counted_at, need_more_at, created_at)
+        VALUES ('i-rice', 'staple', 'Arborio', 'kg', 'some', 2.5, 'a-ada', '${NOW}', '${NOW}', '${NOW}');
+      INSERT INTO pantry_item_place (item_id, place_id, spot) VALUES ('i-rice', 'p-shed', 'R2');
+      INSERT INTO pantry_heart (item_id, attendance_id) VALUES ('i-rice', 'at-1');
+      INSERT INTO meal_ingredient (id, meal_id, pantry_item_id, amount, created_at)
+        VALUES ('l-1', 'm-1', 'i-rice', 0.1, '${NOW}');
+    `)
+
+    return fresh
+  }
+
+  const withFresh = (work: (fresh: DbHandle) => void) => {
+    const fresh = beforeGrotti()
+    try {
+      work(fresh)
+    } finally {
+      fresh.close()
+    }
+  }
+
+  const rowsIn = (db: DbHandle, table: string) => db.client.prepare(`select * from ${table}`).all()
+
+  it('keeps every item, room, spot, heart and ingredient as it was, linked to nothing', () => {
+    withFresh((fresh) => {
+      const tables = ['pantry_item', 'pantry_place', 'pantry_item_place', 'pantry_heart', 'meal_ingredient']
+      const before = tables.map((table) => rowsIn(fresh, table))
+
+      runMigrations(fresh, migrationsFolder)
+
+      tables.forEach((table, at) => expect(rowsIn(fresh, table)).toMatchObject(before[at] ?? []))
+      expect(fresh.client.prepare("select * from pantry_item where id = 'i-rice'").get()).toMatchObject({
+        stock_amount: 2.5,
+        grotti_thing_id: null,
+        grotti_seq: 0,
+        counts: '[]',
+        unchecked: 0,
+      })
+    })
+  })
+
+  it('still refuses two of its own with one name, and lets linked ones share it', () => {
+    withFresh((fresh) => {
+      runMigrations(fresh, migrationsFolder)
+      const add = (id: string, thing: string | null) => () =>
+        fresh.client
+          .prepare(
+            "INSERT INTO pantry_item (id, kind, name, grotti_thing_id, created_at) VALUES (?, 'staple', ' arborio ', ?, ?)",
+          )
+          .run(id, thing, NOW)
+      const room = (id: string, place: string | null) => () =>
+        fresh.client
+          .prepare(`INSERT INTO pantry_place (id, "order", name, grotti_place_id) VALUES (?, 9, 'shed', ?)`)
+          .run(id, place)
+
+      expect(add('i-2', null)).toThrow()
+      expect(add('i-2', 't-1')).not.toThrow()
+      expect(add('i-3', 't-1')).toThrow()
+      expect(add('i-3', 't-2')).not.toThrow()
+      expect(room('p-2', null)).toThrow()
+      expect(room('p-2', 'g-1')).not.toThrow()
+      expect(room('p-3', 'g-1')).toThrow()
+    })
+  })
+})

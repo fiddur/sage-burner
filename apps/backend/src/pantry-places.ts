@@ -7,7 +7,10 @@ import type { Database } from './db/index.ts'
 import { pantryItemPlace, pantryPlace } from './db/schema.ts'
 
 export const pantryPlacesFor = (db: Database): Promise<PantryPlace[]> =>
-  db.select().from(pantryPlace).orderBy(asc(pantryPlace.order), asc(pantryPlace.id))
+  db
+    .select({ id: pantryPlace.id, order: pantryPlace.order, name: pantryPlace.name })
+    .from(pantryPlace)
+    .orderBy(asc(pantryPlace.order), asc(pantryPlace.id))
 
 export const placesFor = async (
   db: Database,

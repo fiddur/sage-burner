@@ -1,0 +1,299 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { DbHandle } from '../db/index.ts'
+import type { MovePantry, PantryCopy, SyncPantry } from './service.ts'
+
+import { createDb, runMigrations } from '../db/index.ts'
+import { grottiSetting } from '../db/schema.ts'
+import { givens } from './burn.testing.ts'
+import { createFakeGrottiHttp } from './http.testing.ts'
+import { createGrotti, LIST_WAIT_MS, REFRESH_WAIT_MS, SOON_MS } from './service.ts'
+import { grottiSettingFor } from './setting.ts'
+
+const NOW = new Date('2026-09-18T12:00:00.000Z')
+
+let handle: DbHandle
+let server: ReturnType<typeof createFakeGrottiHttp>
+let logged: { trouble: Record<string, unknown>; doing: string }[] = []
+
+beforeEach(() => {
+  handle = createDb({ url: ':memory:' })
+  runMigrations(handle)
+  server = createFakeGrottiHttp()
+  logged = []
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  handle.close()
+})
+
+const held = () => {
+  let settle: () => void = () => undefined
+  const promise = new Promise<void>((resolve) => {
+    settle = resolve
+  })
+
+  return { promise, settle: () => settle() }
+}
+
+const moved: MovePantry = async ({ db, now }) => {
+  await db.update(grottiSetting).set({ moved_at: now().toISOString() })
+
+  return { ok: true }
+}
+
+const build = async (
+  over: Partial<PantryCopy> = {},
+  setting: Partial<typeof grottiSetting.$inferInsert> = {},
+) => {
+  await givens(handle.db).connection({ ...server.issue(), ...setting })
+  const sync = vi.fn<SyncPantry>(async () => ({ ok: true }))
+  const grotti = createGrotti({
+    db: handle.db,
+    http: server.http,
+    now: () => NOW,
+    log: (trouble, doing) => logged.push({ trouble, doing }),
+    pantry: { sync, move: moved, apply: () => undefined, ...over },
+  })
+
+  return { grotti, sync }
+}
+
+const asked = (end: string) => server.requests.filter(({ url }) => url.endsWith(end)).length
+
+const givenList = async () => {
+  const list = server.fake.addList('Food')
+  const given = givens(handle.db)
+  const burn = await given.burn()
+  await given.tied(burn, list.id, 2)
+  await given.line(await given.sitting(burn))
+
+  return list
+}
+
+const NOT_MOVED = { moved_at: null }
+
+describe('the link that the pantry goes through', () => {
+  it('works once the pantry has been moved, whether or not Grotti answers', async () => {
+    const { grotti } = await build()
+    server.goesDown(true)
+
+    expect(await grotti.link.working()).toMatchObject({ household_id: 'house' })
+  })
+
+  it('does nothing before that', async () => {
+    const { grotti, sync } = await build({}, NOT_MOVED)
+    await grotti.link.refresh()
+    await grotti.tick()
+
+    expect(await grotti.link.working()).toBeUndefined()
+    expect(sync).not.toHaveBeenCalled()
+    expect(server.requests).toEqual([])
+  })
+
+  it('reads once for all who ask at the same time, and again for who comes after', async () => {
+    const { grotti, sync } = await build()
+    await Promise.all([grotti.link.refresh(), grotti.link.refresh(), grotti.link.refresh()])
+    expect(sync).toHaveBeenCalledTimes(1)
+
+    await grotti.link.refresh()
+    expect(sync).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not wait longer than a page should', async () => {
+    const slow = held()
+    const { grotti } = await build({
+      sync: async () => {
+        await slow.promise
+
+        return { ok: true }
+      },
+    })
+    vi.useFakeTimers()
+    let done = false
+    const refreshed = grotti.link.refresh().then(() => {
+      done = true
+    })
+
+    await vi.advanceTimersByTimeAsync(REFRESH_WAIT_MS - 1)
+    expect(done).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    await refreshed
+    expect(done).toBe(true)
+    slow.settle()
+  })
+
+  it('never throws, and goes on with the next', async () => {
+    const sync = vi.fn<SyncPantry>(async () => ({ ok: true })).mockRejectedValueOnce(new Error('disk full'))
+    const { grotti } = await build({ sync })
+
+    await expect(grotti.link.refresh()).resolves.toBeUndefined()
+    expect(logged).toHaveLength(1)
+    await grotti.link.refresh()
+    expect(sync).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('one thing at a time', () => {
+  it('does not send needs while it reads the pantry', async () => {
+    const slow = held()
+    const { grotti } = await build({
+      sync: async () => {
+        await slow.promise
+
+        return { ok: true }
+      },
+    })
+    await givenList()
+    const refreshed = grotti.link.refresh()
+    const ticked = grotti.tick()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(asked('/needs')).toBe(0)
+
+    slow.settle()
+    await Promise.all([refreshed, ticked])
+    expect(asked('/needs')).toBe(1)
+  })
+
+  it('logs what Grotti refused, without any token', async () => {
+    const { grotti } = await build({
+      sync: async () => ({ ok: false, why: 'refused', status: 403, code: 'not_allowed' }),
+    })
+    await grotti.tick()
+
+    expect(logged).toEqual([
+      { trouble: { status: 403, code: 'not_allowed' }, doing: 'reading the pantry in Grotti' },
+    ])
+  })
+})
+
+describe('sending needs soon', () => {
+  it('waits until it has been quiet for a while', async () => {
+    const { grotti } = await build()
+    await givenList()
+    vi.useFakeTimers()
+
+    grotti.soon()
+    await vi.advanceTimersByTimeAsync(SOON_MS - 1)
+    grotti.soon()
+    await vi.advanceTimersByTimeAsync(SOON_MS - 1)
+    expect(asked('/needs')).toBe(0)
+
+    await vi.advanceTimersByTimeAsync(1)
+    vi.useRealTimers()
+    await vi.waitFor(() => expect(asked('/needs')).toBe(1))
+  })
+
+  it('sends nothing after closing', async () => {
+    const { grotti } = await build()
+    await givenList()
+    vi.useFakeTimers()
+    grotti.soon()
+    await grotti.close()
+    grotti.soon()
+    await vi.advanceTimersByTimeAsync(SOON_MS * 2)
+
+    expect(server.requests).toEqual([])
+  })
+})
+
+describe('the list of a burn', () => {
+  it('sends the needs first and then reads the list', async () => {
+    const { grotti } = await build()
+    const list = await givenList()
+    await grotti.keepAndRead(list.id)
+
+    expect(server.requests.map(({ method, url }) => `${method} ${new URL(url).pathname}`)).toEqual([
+      `PUT /api/lists/${list.id}/needs`,
+      `GET /api/lists/${list.id}`,
+    ])
+  })
+
+  it('does not wait longer than a page should', async () => {
+    const slow = held()
+    const { grotti } = await build({
+      sync: async () => {
+        await slow.promise
+
+        return { ok: true }
+      },
+    })
+    vi.useFakeTimers()
+    const ticked = grotti.tick()
+    await vi.advanceTimersByTimeAsync(0)
+    const reading = grotti.keepAndRead('list-1')
+    await vi.advanceTimersByTimeAsync(LIST_WAIT_MS)
+    await expect(reading).resolves.toBeUndefined()
+
+    slow.settle()
+    await ticked
+  })
+})
+
+describe('moving the pantry', () => {
+  it('runs one at a time in the background, and tells how far it has come', async () => {
+    const slow = held()
+    const move = vi.fn<MovePantry>(async (deps) => {
+      deps.report(3, 10)
+      await slow.promise
+
+      return await moved(deps)
+    })
+    const { grotti } = await build({ move }, NOT_MOVED)
+
+    expect(await Promise.all([grotti.startMove(), grotti.startMove()])).toEqual([true, true])
+    await vi.waitFor(() => expect(grotti.moving()).toEqual({ done: 3, total: 10, running: true }))
+    expect(move).toHaveBeenCalledTimes(1)
+    expect(move.mock.calls[0]?.[0].at.household_id).toBe('house')
+
+    slow.settle()
+    await vi.waitFor(() => expect(grotti.moving().running).toBe(false))
+    expect(await grotti.link.working()).toBeDefined()
+    expect(await grotti.startMove()).toBe(false)
+
+    await grotti.close()
+    expect(move).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps what went wrong, and can be started again', async () => {
+    const move = vi
+      .fn<MovePantry>(moved)
+      .mockResolvedValueOnce({ ok: false, problem: 'Grotti did not answer.' })
+    const { grotti } = await build({ move }, NOT_MOVED)
+    await grotti.startMove()
+    await vi.waitFor(async () =>
+      expect((await grottiSettingFor(handle.db))?.move_problem).toBe('Grotti did not answer.'),
+    )
+    await vi.waitFor(() => expect(grotti.moving().running).toBe(false))
+
+    expect(await grotti.startMove()).toBe(true)
+    await vi.waitFor(() => expect(grotti.moving().running).toBe(false))
+    expect(await grottiSettingFor(handle.db)).toMatchObject({
+      move_problem: null,
+      moved_at: NOW.toISOString(),
+    })
+  })
+
+  it('says that something went wrong when it throws', async () => {
+    const { grotti } = await build(
+      {
+        move: async () => {
+          throw new Error('disk full')
+        },
+      },
+      NOT_MOVED,
+    )
+    await grotti.startMove()
+    await vi.waitFor(() => expect(grotti.moving().running).toBe(false))
+
+    expect((await grottiSettingFor(handle.db))?.move_problem).toMatch(/Something went wrong/u)
+    expect(logged).toHaveLength(1)
+  })
+
+  it('has nothing to move to before a household is chosen', async () => {
+    const { grotti } = await build({}, { ...NOT_MOVED, household_id: null })
+
+    expect(await grotti.startMove()).toBe(false)
+  })
+})

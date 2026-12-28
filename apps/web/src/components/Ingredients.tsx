@@ -19,6 +19,7 @@ import {
 } from '@sage-burner/shared'
 import { useState } from 'preact/hooks'
 
+import { useShowsPantry } from '../installation.tsx'
 import { IconButton } from './IconButton.tsx'
 import { PantryNote } from './PantryNote.tsx'
 import { NAMELESS } from './PersonBadge.tsx'
@@ -73,38 +74,53 @@ export const Ingredients = ({
   onAdd,
   onAmount,
   onRemove,
-}: IngredientsProps) => (
-  <section class="ingredients">
-    <div class="ingredients-head">
-      <h3>Ingredients</h3>
-      <Serves meal={meal} busy={busy} onServes={onServes} />
-    </div>
+}: IngredientsProps) => {
+  const counted = useShowsPantry()
 
-    <p class="form-note">
-      Write it for any number. The shopping list scales it to the {heads === null ? 'people' : `${heads}`} who
-      are here on {dayName(meal.date)}.
-    </p>
+  return (
+    <section class="ingredients">
+      <div class="ingredients-head">
+        <h3>Ingredients</h3>
+        <Serves meal={meal} busy={busy} onServes={onServes} />
+      </div>
 
-    <ul class="ingredient-list">
-      {meal.ingredients.map((line) => (
-        <Row
-          key={line.id}
-          line={line}
-          note={noteOn(pantry, line.pantry_item_id)}
-          date={meal.date}
-          eventId={eventId}
-          roster={roster}
-          heads={heads}
-          busy={busy}
-          onAmount={onAmount}
-          onRemove={onRemove}
-        />
-      ))}
-    </ul>
+      <p class="form-note">
+        Write it for any number.{' '}
+        {counted && (
+          <>
+            The shopping list scales it to the {heads === null ? 'people' : `${heads}`} who are here on{' '}
+            {dayName(meal.date)}.
+          </>
+        )}
+        {!counted && heads !== null && (
+          <>
+            {heads} are here on {dayName(meal.date)}.
+          </>
+        )}
+      </p>
 
-    <AddIngredient meal={meal} pantry={pantry} busy={busy} onAdd={onAdd} />
-  </section>
-)
+      <ul class="ingredient-list">
+        {meal.ingredients.map((line) => (
+          <Row
+            key={line.id}
+            line={line}
+            note={noteOn(pantry, line.pantry_item_id)}
+            date={meal.date}
+            eventId={eventId}
+            roster={roster}
+            heads={heads}
+            counted={counted}
+            busy={busy}
+            onAmount={onAmount}
+            onRemove={onRemove}
+          />
+        ))}
+      </ul>
+
+      <AddIngredient meal={meal} pantry={pantry} counted={counted} busy={busy} onAdd={onAdd} />
+    </section>
+  )
+}
 
 const Serves = ({
   meal,
@@ -151,6 +167,7 @@ const Row = ({
   eventId,
   roster,
   heads,
+  counted,
   busy,
   onAmount,
   onRemove,
@@ -161,6 +178,7 @@ const Row = ({
   eventId: string
   roster: readonly Eater[]
   heads: number | null
+  counted: boolean
   busy: boolean
   onAmount: (id: string, amount: number | null) => void
   onRemove: (id: string) => void
@@ -182,7 +200,7 @@ const Row = ({
           </span>{' '}
           <PantryNote what={line.name} note={note} />
         </span>
-        {line.pantry !== null && (
+        {counted && line.pantry !== null && (
           <span class="form-note">{standing({ ...line.pantry, unit: line.unit })}</span>
         )}
         {line.pantry !== null && heads !== null && line.pantry.allergies.length > 0 && (
@@ -274,11 +292,13 @@ const Tags = ({ allergies }: { allergies: readonly AllergyTag[] }) => (
 const AddIngredient = ({
   meal,
   pantry,
+  counted,
   busy,
   onAdd,
 }: {
   meal: Meal
   pantry: readonly PantryItem[]
+  counted: boolean
   busy: boolean
   onAdd: (line: MealIngredientCreateInput) => void
 }) => {
@@ -359,7 +379,7 @@ const AddIngredient = ({
               <span>
                 {item.name} <span class="form-note">{item.unit}</span> <Tags allergies={item.allergies} />
               </span>
-              <span class="form-note">{standing(item)}</span>
+              {counted && <span class="form-note">{standing(item)}</span>}
             </button>
           ))}
 

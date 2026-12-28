@@ -1,12 +1,24 @@
-import type { EventPantryItem, Meal, MealIngredient, MemberRosterEntry, MyBurn } from '@sage-burner/shared'
+import type {
+  EventPantryItem,
+  Meal,
+  MealIngredient,
+  MemberRosterEntry,
+  MyBurn,
+  PantryPlace,
+  ShoppingItem,
+  ShoppingList,
+} from '@sage-burner/shared'
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { Viewer } from '../viewer.tsx'
 import type { ShoppingApi } from './Shopping.tsx'
 
+import { apiError } from '../api/client.ts'
 import { BurnProvider } from '../burn.tsx'
+import { startingWith } from '../components/GrottiList.tsx'
+import { InstallationProvider } from '../installation.tsx'
 import { onADesktop, onAPhone } from '../testing/viewport.ts'
 import { ViewerProvider } from '../viewer.tsx'
 import { Shopping } from './Shopping.tsx'
@@ -20,6 +32,16 @@ const MEMBER: Viewer = {
   status: 'signed-in',
   account: { id: 'a-1', name: 'Ada', avatar: null, roles: ['member'] },
 }
+
+const ADMIN: Viewer = {
+  status: 'signed-in',
+  account: { id: 'a-2', name: 'Bo', avatar: null, roles: ['admin', 'member'] },
+}
+
+const PLACES: PantryPlace[] = [
+  { id: 'pl-1', order: 0, name: 'Kitchen' },
+  { id: 'pl-2', order: 1, name: 'Hallway' },
+]
 
 const BURN: MyBurn = {
   event: {
@@ -47,6 +69,8 @@ const thing = (over: Partial<EventPantryItem> = {}): EventPantryItem => ({
   counted_by_name: null,
   counted_at: null,
   need_more: null,
+  counts: [],
+  unchecked: false,
   withdrawn_at: null,
   created_at: '2026-07-01T00:00:00.000Z',
   allergies: [],
@@ -164,6 +188,13 @@ const stub = (
       },
       entries,
     }),
+  getShoppingList: () => Promise.resolve({ list: null, buying_for: null }),
+  getPantryPlaces: () => Promise.resolve({ places: PLACES }),
+  setBuyingFor: () => Promise.reject(new Error('setBuyingFor is not stubbed here')),
+  tickShoppingItem: () => Promise.reject(new Error('tickShoppingItem is not stubbed here')),
+  untickShoppingItem: () => Promise.reject(new Error('untickShoppingItem is not stubbed here')),
+  clearShopping: () => Promise.reject(new Error('clearShopping is not stubbed here')),
+  putShoppingAway: () => Promise.reject(new Error('putShoppingAway is not stubbed here')),
   markPantryBought: () => Promise.reject(new Error('markPantryBought is not stubbed here')),
   unmarkPantryBought: () => Promise.reject(new Error('unmarkPantryBought is not stubbed here')),
   markIngredientBought: () => Promise.reject(new Error('markIngredientBought is not stubbed here')),
@@ -171,13 +202,20 @@ const stub = (
   ...over,
 })
 
-const renderPage = (api: ShoppingApi, burn: MyBurn | null = BURN) =>
+const renderPage = (
+  api: ShoppingApi,
+  burn: MyBurn | null = BURN,
+  viewer: Viewer = MEMBER,
+  showsPantry = true,
+) =>
   render(
-    <ViewerProvider viewer={MEMBER}>
+    <ViewerProvider viewer={viewer}>
       <BurnProvider
         value={{ status: 'ready', burns: burn === null ? [] : [burn], selected: burn ?? undefined }}
       >
-        <Shopping api={api} />
+        <InstallationProvider showsPantry={showsPantry}>
+          <Shopping api={api} />
+        </InstallationProvider>
       </BurnProvider>
     </ViewerProvider>,
   )
@@ -402,8 +440,11 @@ describe('the shopping list on a wide screen', () => {
     expect(screen.getAllByRole('cell', { name: '2 kg' })).toHaveLength(2)
   })
 
-  it('warns in the asked-for cell when somebody coming cannot eat the thing', async () => {
-    onADesktop()
+  it.each([
+    ['in the asked-for cell of the table', onADesktop],
+    ['on the row on a phone', onAPhone],
+  ])('warns %s when somebody coming cannot eat the thing', async (_where, on) => {
+    on()
     renderPage(
       stub(
         {},
@@ -464,5 +505,370 @@ describe('with nothing to shop for', () => {
     renderPage(stub(), null)
 
     expect(await screen.findByText(/there is nothing to shop for/)).toBeTruthy()
+  })
+})
+
+describe('keeping the number of people', () => {
+  const said = () => screen.findByLabelText('Buying for how many people')
+
+  it('starts from what was saved', async () => {
+    onAPhone()
+    renderPage(stub({ getShoppingList: () => Promise.resolve({ list: null, buying_for: 40 }) }))
+
+    expect(await said()).toHaveProperty('value', '40')
+    expect(screen.getByText('4 kg')).toBeTruthy()
+  })
+
+  it('saves when the field is left, not on every key', async () => {
+    onAPhone()
+    const setBuyingFor = vi.fn<ShoppingApi['setBuyingFor']>(() =>
+      Promise.resolve({ list: null, buying_for: 40 }),
+    )
+    renderPage(stub({ setBuyingFor }))
+
+    const field = await said()
+    fireEvent.input(field, { target: { value: '4' } })
+    fireEvent.input(field, { target: { value: '40' } })
+    expect(setBuyingFor).not.toHaveBeenCalled()
+
+    fireEvent.blur(field)
+
+    await waitFor(() => expect(setBuyingFor.mock.calls).toEqual([['e-1', { buying_for: 40 }]]))
+  })
+
+  it('takes the number away when the field is emptied', async () => {
+    onAPhone()
+    const setBuyingFor = vi.fn<ShoppingApi['setBuyingFor']>(() =>
+      Promise.resolve({ list: null, buying_for: null }),
+    )
+    renderPage(stub({ setBuyingFor, getShoppingList: () => Promise.resolve({ list: null, buying_for: 40 }) }))
+
+    const field = await said()
+    fireEvent.input(field, { target: { value: '' } })
+    fireEvent.blur(field)
+
+    await waitFor(() => expect(setBuyingFor).toHaveBeenCalledWith('e-1', { buying_for: null }))
+  })
+
+  it('saves neither what it already is nor what is no number of people', async () => {
+    onAPhone()
+    const setBuyingFor = vi.fn<ShoppingApi['setBuyingFor']>()
+    renderPage(stub({ setBuyingFor, getShoppingList: () => Promise.resolve({ list: null, buying_for: 40 }) }))
+
+    const field = await said()
+    for (const typed of ['40', '0', '1001']) {
+      fireEvent.input(field, { target: { value: typed } })
+      fireEvent.blur(field)
+    }
+
+    expect(setBuyingFor).not.toHaveBeenCalled()
+    expect(field).toHaveProperty('value', '40')
+  })
+})
+
+describe('while the pantry is hidden', () => {
+  it('says that Grotti is not connected, and loads nothing', () => {
+    const getEventPantry = vi.fn<ShoppingApi['getEventPantry']>()
+    const getShoppingList = vi.fn<ShoppingApi['getShoppingList']>()
+    renderPage(stub({ getEventPantry, getShoppingList }), BURN, MEMBER, false)
+
+    expect(screen.getByText(/come from Grotti, which is not connected yet/)).toBeTruthy()
+    expect(getEventPantry).not.toHaveBeenCalled()
+    expect(getShoppingList).not.toHaveBeenCalled()
+  })
+})
+
+describe('a burn without a list in Grotti', () => {
+  it('tells an admin where to choose one, below nothing else than the list as it was', async () => {
+    onAPhone()
+    renderPage(stub(), BURN, ADMIN)
+
+    const link = await screen.findByRole('link', { name: 'Choose one under Organise → Grotti' })
+
+    expect(link.getAttribute('href')).toBe('/admin/grotti')
+    expect(screen.getByRole('heading', { name: 'From the pantry' })).toBeTruthy()
+  })
+
+  it('leaves a member alone with that', async () => {
+    onAPhone()
+    renderPage(stub())
+
+    expect(await screen.findByRole('heading', { name: 'From the pantry' })).toBeTruthy()
+    expect(screen.queryByText(/no shopping list in Grotti/)).toBeNull()
+  })
+})
+
+describe('a list kept in Grotti', () => {
+  const wanted = (over: Partial<ShoppingItem> = {}): ShoppingItem => ({
+    id: 'g-1',
+    name: 'Oatmeal',
+    pantry_item_id: 'p-1',
+    reasons: [
+      { kind: 'need', label: 'Sat 1 Dinner: Soup', amount: 3, unit: 'kg', by_name: null },
+      { kind: 'added', label: null, amount: null, unit: 'pcs', by_name: 'Kim' },
+    ],
+    needed: [{ amount: 3, unit: 'kg' }],
+    to_buy: [{ amount: 2, unit: 'kg' }],
+    bought: [],
+    enough: false,
+    kept: false,
+    ticked: null,
+    ...over,
+  })
+
+  const CARTED = [
+    wanted({ id: 'g-3', name: 'Salt', ticked: { by_name: 'Kim', at: '2026-07-31T10:00:00.000Z' } }),
+    wanted({
+      id: 'g-4',
+      name: 'Saffron',
+      pantry_item_id: null,
+      to_buy: [],
+      needed: [{ amount: 1, unit: 'pkt' }],
+      ticked: { by_name: 'Ada', at: '2026-07-31T10:05:00.000Z' },
+    }),
+  ]
+
+  const listed = (over: Partial<ShoppingList> = {}): ShoppingList => ({
+    name: 'Summer shopping',
+    url: 'https://grotti.example.org/lists/l-1',
+    read_at: '2026-07-31T10:10:00.000Z',
+    trouble: null,
+    gone: false,
+    items: [
+      wanted(),
+      wanted({ id: 'g-2', name: 'Rice', pantry_item_id: 'p-2', enough: true, to_buy: [] }),
+      ...CARTED,
+    ],
+    ticked_before: [],
+    ...over,
+  })
+
+  const withList = (list: Partial<ShoppingList> = {}, over: Partial<ShoppingApi> = {}) =>
+    stub({ getShoppingList: () => Promise.resolve({ list: listed(list), buying_for: null }), ...over })
+
+  it('is what the page shows, with its name and a link to it', async () => {
+    onAPhone()
+    renderPage(withList())
+
+    expect(await screen.findByText('Summer shopping')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Open in Grotti' }).getAttribute('href')).toBe(
+      'https://grotti.example.org/lists/l-1',
+    )
+    expect(screen.queryByRole('heading', { name: 'From the pantry' })).toBeNull()
+    expect(screen.queryByText(/This is how it was/)).toBeNull()
+  })
+
+  it('says what to buy, what is needed, what is at home, where, and why', async () => {
+    onAPhone()
+    renderPage(withList({ items: [wanted()] }))
+
+    expect(await screen.findByText('2 kg')).toBeTruthy()
+    expect(screen.getByText('3 kg needed · not counted · Hallway left white box')).toBeTruthy()
+    expect(screen.getByText('Sat 1 Dinner: Soup 3 kg · added by Kim')).toBeTruthy()
+  })
+
+  it('says what is bought already, and that somebody took it off meanwhile', async () => {
+    onAPhone()
+    renderPage(
+      withList({ items: [wanted({ bought: [{ amount: 1, unit: 'kg', by_name: 'Kim' }], kept: true })] }),
+    )
+
+    expect(await screen.findByText('1 kg bought by Kim')).toBeTruthy()
+    expect(screen.getByText(/Somebody took this off while it was being changed/)).toBeTruthy()
+  })
+
+  it('folds away what is already at home', async () => {
+    onAPhone()
+    renderPage(withList())
+
+    expect(await screen.findByRole('heading', { name: 'Already at home' })).toBeTruthy()
+    expect(screen.queryByText('Rice')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show the 1 thing there is enough of' }))
+
+    expect(screen.getByText('Rice')).toBeTruthy()
+  })
+
+  it('ticks a thing into the cart, and back out of it', async () => {
+    onAPhone()
+    const tickShoppingItem = vi.fn<ShoppingApi['tickShoppingItem']>(() => Promise.resolve(undefined))
+    const untickShoppingItem = vi.fn<ShoppingApi['untickShoppingItem']>(() => Promise.resolve(undefined))
+    renderPage(withList({}, { tickShoppingItem, untickShoppingItem }))
+
+    fireEvent.click(await screen.findByLabelText('Bought Oatmeal'))
+    await waitFor(() => expect(tickShoppingItem).toHaveBeenCalledWith('e-1', 'g-1'))
+    await waitFor(() => expect(screen.getByLabelText('Bought Salt')).toHaveProperty('disabled', false))
+
+    fireEvent.click(screen.getByLabelText('Bought Salt'))
+    await waitFor(() => expect(untickShoppingItem).toHaveBeenCalledWith('e-1', 'g-3'))
+  })
+
+  it('says who has what in the cart', async () => {
+    onAPhone()
+    renderPage(withList())
+
+    expect(await screen.findByRole('heading', { name: 'In the cart' })).toBeTruthy()
+    expect(screen.getByText(/^Kim · 31 Jul/)).toBeTruthy()
+  })
+
+  it('puts one thing away, starting from its first room and what was to buy', async () => {
+    onAPhone()
+    const putShoppingAway = vi.fn<ShoppingApi['putShoppingAway']>(() => Promise.resolve(undefined))
+    renderPage(withList({}, { putShoppingAway }))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Put away Salt' }))
+    const form = screen.getByRole('form', { name: 'Put away Salt' })
+
+    expect(within(form).getByLabelText('Room')).toHaveProperty('value', 'pl-2')
+    expect(within(form).getByLabelText('Amount')).toHaveProperty('value', '2')
+    fireEvent.input(within(form).getByLabelText('Amount'), { target: { value: '2.5' } })
+    fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(putShoppingAway).toHaveBeenCalledWith('e-1', {
+        item_id: 'g-3',
+        place_id: 'pl-2',
+        amount: 2.5,
+        unit: 'kg',
+      }),
+    )
+    await waitFor(() => expect(screen.queryByRole('form', { name: 'Put away Salt' })).toBeNull())
+  })
+
+  it('puts away what lives nowhere yet in no room, with what was needed, or with no amount', async () => {
+    onAPhone()
+    const putShoppingAway = vi.fn<ShoppingApi['putShoppingAway']>(() => Promise.resolve(undefined))
+    renderPage(withList({}, { putShoppingAway }))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Put away Saffron' }))
+    const form = screen.getByRole('form', { name: 'Put away Saffron' })
+
+    expect(within(form).getByLabelText('Amount')).toHaveProperty('value', '1')
+    expect(within(form).getByLabelText('Unit')).toHaveProperty('value', 'pkt')
+    fireEvent.input(within(form).getByLabelText('Amount'), { target: { value: '' } })
+    fireEvent.click(within(form).getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(putShoppingAway).toHaveBeenCalledWith('e-1', {
+        item_id: 'g-4',
+        place_id: null,
+        amount: null,
+        unit: 'pkt',
+      }),
+    )
+  })
+
+  it('keeps the form open when putting away did not go through', async () => {
+    onAPhone()
+    const said = 'Grotti cannot be reached just now, so nothing was changed. Try again in a while.'
+    renderPage(
+      withList({}, { putShoppingAway: () => Promise.reject(apiError(503, 'grotti_unreachable', said)) }),
+    )
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Put away Salt' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(await screen.findByText(said)).toBeTruthy()
+    expect(screen.getByRole('form', { name: 'Put away Salt' })).toBeTruthy()
+  })
+
+  it('clears what is in the cart, and only that', async () => {
+    onAPhone()
+    const clearShopping = vi.fn<ShoppingApi['clearShopping']>(() => Promise.resolve(undefined))
+    renderPage(withList({}, { clearShopping }))
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear without counting' }))
+
+    await waitFor(() => expect(clearShopping).toHaveBeenCalledWith('e-1', { item_ids: ['g-3', 'g-4'] }))
+  })
+
+  it('says how old it is when Grotti cannot be reached', async () => {
+    onAPhone()
+    renderPage(withList({ trouble: 'unreachable' }))
+
+    expect(await screen.findByText(/Grotti cannot be reached\. This is how it was 31 Jul/)).toBeTruthy()
+  })
+
+  it('says that the list is deleted, and lets nobody tick on it', async () => {
+    onAPhone()
+    renderPage(withList({ gone: true }), BURN, ADMIN)
+
+    expect(await screen.findByText(/This list has been deleted in Grotti/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Choose another list' })).toBeTruthy()
+    expect(screen.getByLabelText('Bought Oatmeal')).toHaveProperty('disabled', true)
+    expect(screen.getByRole('button', { name: 'Clear without counting' })).toHaveProperty('disabled', true)
+  })
+
+  it('names what was ticked off before', async () => {
+    onAPhone()
+    renderPage(withList({ ticked_before: ['Candles', 'Coffee'] }))
+
+    expect(await screen.findByText(/before Grotti was connected.*: Candles, Coffee\./)).toBeTruthy()
+  })
+
+  it('copies what is still to buy', async () => {
+    const writeText = vi.fn(() => Promise.resolve())
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    onAPhone()
+    renderPage(withList())
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy as text' }))
+
+    expect(writeText).toHaveBeenCalledWith(
+      '- Oatmeal · 2 kg · Sat 1 Dinner: Soup 3 kg · added by Kim · Hallway left white box',
+    )
+  })
+
+  it('warns on a phone too about who cannot eat a thing', async () => {
+    onAPhone()
+    renderPage({
+      ...stub(
+        {},
+        [thing({ allergies: [{ id: 'al-1', label: 'Gluten' }] })],
+        [aMeal()],
+        [staying({ allergy_item_ids: ['al-1'] })],
+      ),
+      getShoppingList: withList({ items: [wanted()] }).getShoppingList,
+    })
+
+    expect(await screen.findByText('1 cannot eat this')).toBeTruthy()
+  })
+
+  it('is a table on a wide screen, which warns about who cannot eat a thing', async () => {
+    onADesktop()
+    const items = [thing({ allergies: [{ id: 'al-1', label: 'Gluten' }] })]
+    renderPage({
+      ...stub({}, items, [aMeal()], [staying({ allergy_item_ids: ['al-1'] })]),
+      getShoppingList: withList().getShoppingList,
+    })
+
+    const row = (await screen.findByRole('rowheader', { name: 'Oatmeal' })).closest('tr')
+
+    expect([...(row?.querySelectorAll('td') ?? [])].map((cell) => cell.textContent)).toEqual([
+      '',
+      '3 kg',
+      'not counted',
+      '2 kg',
+      'Hallway left white box',
+      'Sat 1 Dinner: Soup 3 kg · added by Kim1 cannot eat this',
+    ])
+  })
+})
+
+describe('what a form for putting away starts with', () => {
+  const item = { to_buy: [], needed: [] }
+
+  it('adds up several amounts in the unit the pantry counts in, where that can be done', () => {
+    const several = [
+      { amount: 1, unit: 'kg' },
+      { amount: 500, unit: 'g' },
+    ]
+
+    expect(startingWith({ ...item, to_buy: several }, 'g')).toEqual({ amount: 1500, unit: 'g' })
+    expect(startingWith({ ...item, to_buy: several }, 'pkt')).toEqual({ amount: undefined, unit: 'pkt' })
+  })
+
+  it('has only the unit where no amount is asked for', () => {
+    expect(startingWith(item, 'kg')).toEqual({ unit: 'kg' })
   })
 })
