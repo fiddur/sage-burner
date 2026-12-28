@@ -357,9 +357,14 @@ export interface GrottiSections {
   in_cart: readonly ShoppingItem[]
 }
 
+const isHearted = ({ reasons }: ShoppingItem): boolean =>
+  reasons.some(({ kind, amount }) => kind === 'need' && amount === null)
+
 export const grottiSections = (items: readonly ShoppingItem[]): GrottiSections => ({
   to_buy: items.filter((item) => item.ticked === null && !item.enough),
-  at_home: items.filter((item) => item.ticked === null && item.enough),
+  at_home: items
+    .filter((item) => item.ticked === null && item.enough)
+    .sort((one, other) => Number(isHearted(other)) - Number(isHearted(one))),
   in_cart: items.filter((item) => item.ticked !== null),
 })
 

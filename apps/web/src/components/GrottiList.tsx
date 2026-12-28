@@ -570,7 +570,7 @@ const PutAwayAll = ({
       aria-label="Put away everything in the cart"
       onSubmit={(submitted) => {
         submitted.preventDefault()
-        if (wanted.length > 0 && wanted.length === ticked.length) onSave(wanted)
+        onSave(wanted)
       }}
     >
       <PutAwayNote />
