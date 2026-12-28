@@ -300,14 +300,10 @@ export const createFakeGrotti = ({
 
   const seenIn = ({ change }: Sent) => change?.seen ?? Infinity
 
-  const touchItem = (item: FakeItem, sent: Sent) => {
-    item.touched = note('item')
-    item.removals = item.removals.filter((removal) => removal.seq > seenIn(sent))
-    if (item.removals.length === 0) item.kept = null
-  }
+  const madeAt = ({ change }: Sent) => change?.made_at ?? at
 
   const removeItem = (item: FakeItem, did: FakeRemoval['did'], sent: Sent) => {
-    const removal = { did, by: who(sent), at, seq: note('item') }
+    const removal = { did, by: who(sent), at: madeAt(sent), seq: note('item') }
     item.removals = [...item.removals.filter(({ seq: was }) => was > seenIn(sent)), removal]
     if (item.touched > seenIn(sent)) item.kept = { removal, because: [] }
     else Object.assign(item, { kept: null, removed: removal })
@@ -385,7 +381,11 @@ export const createFakeGrotti = ({
       (sent.items ?? []).map((one) => one.item_id),
     )
     const taken = all.filter(
-      ({ removals }) => !removals.some(({ did, seq: was }) => did === 'put_away' && was > seenIn(sent)),
+      ({ removals, ticks }) =>
+        !removals.some(
+          (one) =>
+            one.did === 'put_away' && one.seq > seenIn(sent) && !ticks.some((tick) => tick.at > one.at),
+        ),
     )
     for (const one of all) removeItem(one, 'put_away', sent)
 
@@ -397,7 +397,7 @@ export const createFakeGrotti = ({
 
         return thing === undefined
           ? []
-          : [putIn(thing, place_id ?? null, amount ?? null, unit ?? null, sent.change?.made_at, who(sent))]
+          : [putIn(thing, place_id ?? null, amount ?? null, unit ?? null, madeAt(sent), who(sent))]
       }),
     )
   }
@@ -560,16 +560,16 @@ export const createFakeGrotti = ({
       'POST',
       /^\/api\/lists\/([^/]+)\/items\/([^/]+)\/tick$/u,
       onAnItem((item, sent) => {
-        item.ticks = [{ by: who(sent), at }]
-        touchItem(item, sent)
+        item.ticks = [{ by: who(sent), at: madeAt(sent) }]
+        item.touched = note('item')
       }),
     ],
     [
       'POST',
       /^\/api\/lists\/([^/]+)\/items\/([^/]+)\/untick$/u,
-      onAnItem((item, sent) => {
+      onAnItem((item) => {
         item.ticks = []
-        touchItem(item, sent)
+        item.touched = note('item')
       }),
     ],
     [

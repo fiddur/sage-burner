@@ -42,10 +42,17 @@ const listedItem = z.object({
   also_ids: z.array(z.string()),
 })
 
-export const itemAnswer = listedItem.transform(({ removals, ...item }) => ({
-  ...item,
-  put_away: removals.findLast(({ did }) => did === 'put_away'),
-}))
+export const itemAnswer = listedItem.transform(({ removals, ...item }) => {
+  const isBoughtSince = ({ at }: GrottiDone) =>
+    item.ticks.some((tick) => Date.parse(tick.at) > Date.parse(at))
+  const waiting = removals.filter((one) => one.did !== 'put_away' || !isBoughtSince(one))
+
+  return {
+    ...item,
+    kept: item.kept && waiting.length > 0,
+    put_away: waiting.findLast(({ did }) => did === 'put_away'),
+  }
+})
 export type GrottiItem = z.output<typeof itemAnswer>
 
 export const stockAnswer = z.object({

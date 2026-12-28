@@ -316,6 +316,7 @@ describe('shopping', () => {
         items: [lanterns.wanted],
         seen: before,
       })
+    on.later(60_000)
     await put()
     await put()
 
@@ -326,9 +327,17 @@ describe('shopping', () => {
     })
     expect(await stockOf(lanterns.id)).toBe(3)
 
+    await ticking('DELETE', burn, item_id, bo.cookie)
+    expect(await shown()).toMatchObject({ kept: true, put_away: { by_name: 'Kim' }, ticked: null })
+
+    on.later(60_000)
     await ticking('PUT', burn, item_id, bo.cookie)
-    expect(await shown()).toMatchObject({ kept: false })
+    expect(await shown()).toMatchObject({ kept: false, ticked: { by_name: 'Bo' } })
     expect(await shown()).not.toHaveProperty('put_away')
+
+    await putting(burn, bo.cookie, { ...lanterns.wanted, amount: 2 })
+    expect(await shown()).toBeUndefined()
+    expect(await stockOf(lanterns.id)).toBe(5)
   })
 
   it('puts nothing away when one of several goes in a room nobody knows', async () => {
