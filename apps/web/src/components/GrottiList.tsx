@@ -5,7 +5,7 @@ import type {
   Quantity,
   ShoppingItem,
   ShoppingList,
-  ShoppingPutAway,
+  ThingPutAway,
 } from '@sage-burner/shared'
 
 import {
@@ -14,6 +14,7 @@ import {
   grottiSections,
   haveSaid,
   MAX_GROTTI_UNIT,
+  MOST_IN_GROTTI,
   quantitiesSaid,
   quantitySaid,
   reasonsSaid,
@@ -22,14 +23,17 @@ import {
 } from '@sage-burner/shared'
 import { useState } from 'preact/hooks'
 
+import type { FormErrorState } from './FormError.tsx'
+
 import { localMoment } from '../datetime.ts'
 import { usePhone } from '../viewport.ts'
 import { CannotEat } from './CannotEat.tsx'
 import { ErrorText } from './ErrorText.tsx'
+import { FormError } from './FormError.tsx'
 import { GrottiTroubleNote } from './GrottiTroubleNote.tsx'
 import { Unchecked } from './Unchecked.tsx'
 
-export type PuttingAway = Omit<ShoppingPutAway, 'seen'>
+type OnPutAway = (items: ThingPutAway[], done: () => void) => void
 
 export type Things = ReadonlyMap<string, EventPantryItem>
 
@@ -74,6 +78,8 @@ export const GrottiList = ({
   busy,
   onTick,
   onClear,
+  putAwayError,
+  onOpenPutAway,
   onPutAway,
 }: {
   list: ShoppingList
@@ -84,7 +90,9 @@ export const GrottiList = ({
   busy: boolean
   onTick: (item: ShoppingItem, ticked: boolean) => void
   onClear: (itemIds: string[]) => void
-  onPutAway: (putting: PuttingAway, done: () => void) => void
+  putAwayError: FormErrorState
+  onOpenPutAway: () => void
+  onPutAway: OnPutAway
 }) => {
   const [showingHome, setShowingHome] = useState(false)
   const phone = usePhone()
@@ -144,6 +152,8 @@ export const GrottiList = ({
           off={rows.off}
           onTick={onTick}
           onClear={onClear}
+          putAwayError={putAwayError}
+          onOpenPutAway={onOpenPutAway}
           onPutAway={onPutAway}
         />
       )}
@@ -269,6 +279,8 @@ const Cart = ({
   off,
   onTick,
   onClear,
+  putAwayError,
+  onOpenPutAway,
   onPutAway,
 }: {
   items: readonly ShoppingItem[]
@@ -277,65 +289,104 @@ const Cart = ({
   off: boolean
   onTick: RowsProps['onTick']
   onClear: (itemIds: string[]) => void
-  onPutAway: (putting: PuttingAway, done: () => void) => void
+  putAwayError: FormErrorState
+  onOpenPutAway: () => void
+  onPutAway: OnPutAway
 }) => {
   const [putting, setPutting] = useState<string | undefined>(undefined)
+  const [puttingAll, setPuttingAll] = useState(false)
 
   return (
     <section>
       <h2>In the cart</h2>
 
-      <ul class="shopping-list">
-        {items.map((item) => (
-          <li key={item.id} class="shopping-carted">
-            <div class="shopping-carted-row">
-              <label class="shopping-row is-bought">
-                <Tick item={item} off={off} onTick={onTick} />
-                <span class="shopping-what">
-                  <span class="shopping-name">{item.name}</span>
-                  <Notes
-                    notes={[
-                      item.ticked === null ? '' : `${item.ticked.by_name} · ${localMoment(item.ticked.at)}`,
-                      item.kept ? KEPT : '',
-                    ]}
+      {puttingAll ? (
+        <PutAwayAll
+          items={items}
+          things={things}
+          places={places}
+          off={off}
+          error={putAwayError}
+          onCancel={() => setPuttingAll(false)}
+          onSave={(wanted) => onPutAway(wanted, () => setPuttingAll(false))}
+        />
+      ) : (
+        <>
+          {items.length > 1 && (
+            <p>
+              <button
+                type="button"
+                class="shopping-put-all"
+                disabled={off}
+                onClick={() => {
+                  onOpenPutAway()
+                  setPutting(undefined)
+                  setPuttingAll(true)
+                }}
+              >
+                Put everything away…
+              </button>
+            </p>
+          )}
+          <ul class="shopping-list">
+            {items.map((item) => (
+              <li key={item.id} class="shopping-carted">
+                <div class="shopping-carted-row">
+                  <label class="shopping-row is-bought">
+                    <Tick item={item} off={off} onTick={onTick} />
+                    <span class="shopping-what">
+                      <span class="shopping-name">{item.name}</span>
+                      <Notes
+                        notes={[
+                          item.ticked === null
+                            ? ''
+                            : `${item.ticked.by_name} · ${localMoment(item.ticked.at)}`,
+                          item.kept ? KEPT : '',
+                        ]}
+                      />
+                    </span>
+                    <span class="shopping-buy">{quantitiesSaid(askedFor(item))}</span>
+                  </label>
+                  {putting !== item.id && (
+                    <button
+                      type="button"
+                      aria-label={`Put away ${item.name}`}
+                      disabled={off}
+                      onClick={() => {
+                        onOpenPutAway()
+                        setPutting(item.id)
+                      }}
+                    >
+                      Put away…
+                    </button>
+                  )}
+                </div>
+
+                {putting === item.id && (
+                  <PutAway
+                    item={item}
+                    thing={thingFor(item, things)}
+                    places={places}
+                    off={off}
+                    error={putAwayError}
+                    onCancel={() => setPutting(undefined)}
+                    onSave={(wanted) => onPutAway([wanted], () => setPutting(undefined))}
                   />
-                </span>
-                <span class="shopping-buy">{quantitiesSaid(askedFor(item))}</span>
-              </label>
-              {putting !== item.id && (
-                <button
-                  type="button"
-                  aria-label={`Put away ${item.name}`}
-                  disabled={off}
-                  onClick={() => setPutting(item.id)}
-                >
-                  Put away…
-                </button>
-              )}
-            </div>
+                )}
+              </li>
+            ))}
+          </ul>
 
-            {putting === item.id && (
-              <PutAway
-                item={item}
-                thing={thingFor(item, things)}
-                places={places}
-                off={off}
-                onCancel={() => setPutting(undefined)}
-                onSave={(wanted) => onPutAway(wanted, () => setPutting(undefined))}
-              />
-            )}
-          </li>
-        ))}
-      </ul>
-
-      <p>
-        <button type="button" disabled={off} onClick={() => onClear(items.map((item) => item.id))}>
-          Clear without counting
-        </button>
-      </p>
-      <p class="form-note">
-        Takes them off the list as bought, but the pantry is not told that there is more of anything.
-      </p>
+          <p>
+            <button type="button" disabled={off} onClick={() => onClear(items.map((item) => item.id))}>
+              Clear without counting
+            </button>
+          </p>
+          <p class="form-note">
+            Takes them off the list as bought, but the pantry is not told that there is more of anything.
+          </p>
+        </>
+      )}
     </section>
   )
 }
@@ -355,11 +406,96 @@ export const startingWith = (
   return { amount: summedIn(all, counted), unit: counted }
 }
 
+interface Filled {
+  place_id: string
+  amount: string
+  unit: string
+}
+
+const filledFor = (item: ShoppingItem, thing: EventPantryItem | undefined): Filled => {
+  const { amount, unit = 'pcs' } = startingWith(item, thing?.unit)
+
+  return {
+    place_id: thing?.places[0]?.place_id ?? '',
+    amount: amount === undefined ? '' : String(Number(amount.toFixed(3))),
+    unit,
+  }
+}
+
+const putAwayFrom = (item_id: string, { place_id, amount, unit }: Filled): ThingPutAway | undefined => {
+  const wanted = amount.trim() === '' ? null : Number(amount)
+  if (unit.trim() === '' || (wanted !== null && (!Number.isFinite(wanted) || wanted < 0))) return undefined
+
+  return { item_id, place_id: place_id === '' ? null : place_id, amount: wanted, unit: unit.trim() }
+}
+
+const PutAwayFields = ({
+  filled,
+  places,
+  off,
+  named,
+  onFill,
+}: {
+  filled: Filled
+  places: readonly PantryPlace[]
+  off: boolean
+  named?: 'visually-hidden'
+  onFill: (changed: Partial<Filled>) => void
+}) => (
+  <>
+    <label class="field shopping-put-away-figure">
+      <span class={named}>Amount</span>
+      <input
+        type="number"
+        min={0}
+        max={MOST_IN_GROTTI}
+        step="any"
+        inputMode="decimal"
+        disabled={off}
+        value={filled.amount}
+        onInput={(typed) => onFill({ amount: typed.currentTarget.value })}
+      />
+    </label>
+    <label class="field shopping-put-away-figure">
+      <span class={named}>Unit</span>
+      <input
+        type="text"
+        maxLength={MAX_GROTTI_UNIT}
+        required
+        pattern=".*\S.*"
+        disabled={off}
+        value={filled.unit}
+        onInput={(typed) => onFill({ unit: typed.currentTarget.value })}
+      />
+    </label>
+    <label class="field">
+      <span class={named}>Room</span>
+      <select
+        disabled={off}
+        value={filled.place_id}
+        onChange={(chosen) => onFill({ place_id: chosen.currentTarget.value })}
+      >
+        {places.map((place) => (
+          <option key={place.id} value={place.id}>
+            {place.name}
+          </option>
+        ))}
+        <option value="">No room</option>
+      </select>
+    </label>
+  </>
+)
+
+const PutAwayNote = () => (
+  <p class="form-note">It is added to what is there. Leave the amount empty when nobody has measured.</p>
+)
+
 const PutAway = ({
   item,
   thing,
   places,
   off,
+  error,
   onCancel,
   onSave,
 }: {
@@ -367,18 +503,12 @@ const PutAway = ({
   thing: EventPantryItem | undefined
   places: readonly PantryPlace[]
   off: boolean
+  error: FormErrorState
   onCancel: () => void
-  onSave: (putting: PuttingAway) => void
+  onSave: (wanted: ThingPutAway) => void
 }) => {
-  const [start] = useState(() => startingWith(item, thing?.unit))
-  const [placeId, setPlaceId] = useState(thing?.places[0]?.place_id ?? '')
-  const [amount, setAmount] = useState(
-    start.amount === undefined ? '' : String(Number(start.amount.toFixed(3))),
-  )
-  const [unit, setUnit] = useState(start.unit ?? 'pcs')
-
-  const wanted = amount.trim() === '' ? null : Number(amount)
-  const wrong = unit.trim() === '' || (wanted !== null && (!Number.isFinite(wanted) || wanted < 0))
+  const [filled, setFilled] = useState(() => filledFor(item, thing))
+  const wanted = putAwayFrom(item.id, filled)
 
   return (
     <form
@@ -386,57 +516,109 @@ const PutAway = ({
       aria-label={`Put away ${item.name}`}
       onSubmit={(submitted) => {
         submitted.preventDefault()
-        if (wrong) return
-        onSave({
-          item_id: item.id,
-          place_id: placeId === '' ? null : placeId,
-          amount: wanted,
-          unit: unit.trim(),
-        })
+        if (wanted !== undefined) onSave(wanted)
       }}
     >
-      <label class="field">
-        <span>Room</span>
-        <select disabled={off} value={placeId} onChange={(chosen) => setPlaceId(chosen.currentTarget.value)}>
-          {places.map((place) => (
-            <option key={place.id} value={place.id}>
-              {place.name}
-            </option>
-          ))}
-          <option value="">No room</option>
-        </select>
-      </label>
-      <label class="field shopping-put-away-figure">
-        <span>Amount</span>
-        <input
-          type="number"
-          min={0}
-          step="any"
-          inputMode="decimal"
-          disabled={off}
-          value={amount}
-          onInput={(typed) => setAmount(typed.currentTarget.value)}
-        />
-      </label>
-      <label class="field shopping-put-away-figure">
-        <span>Unit</span>
-        <input
-          type="text"
-          maxLength={MAX_GROTTI_UNIT}
-          disabled={off}
-          value={unit}
-          onInput={(typed) => setUnit(typed.currentTarget.value)}
-        />
-      </label>
+      <PutAwayFields
+        filled={filled}
+        places={places}
+        off={off}
+        onFill={(changed) => setFilled((was) => ({ ...was, ...changed }))}
+      />
+      <FormError error={error} />
       <p class="row">
-        <button type="submit" disabled={off || wrong}>
+        <button type="submit" disabled={off || wanted === undefined}>
           Save
         </button>
         <button type="button" class="link-button" disabled={off} onClick={onCancel}>
           Cancel
         </button>
       </p>
-      <p class="form-note">It is added to what is there. Leave the amount empty when nobody has measured.</p>
+      <PutAwayNote />
+    </form>
+  )
+}
+
+interface FilledRow extends Filled {
+  ticked: boolean
+}
+
+const PutAwayAll = ({
+  items,
+  things,
+  places,
+  off,
+  error,
+  onCancel,
+  onSave,
+}: {
+  items: readonly ShoppingItem[]
+  things: Things
+  places: readonly PantryPlace[]
+  off: boolean
+  error: FormErrorState
+  onCancel: () => void
+  onSave: (wanted: ThingPutAway[]) => void
+}) => {
+  const startOf = (item: ShoppingItem): FilledRow => ({
+    ...filledFor(item, thingFor(item, things)),
+    ticked: true,
+  })
+  const [held, setHeld] = useState<ReadonlyMap<string, FilledRow>>(
+    () => new Map(items.map((item) => [item.id, startOf(item)])),
+  )
+
+  const rows = items.map((item) => ({ item, filled: held.get(item.id) ?? startOf(item) }))
+  const ticked = rows.filter(({ filled }) => filled.ticked)
+  const wanted = ticked.flatMap(({ item, filled }) => putAwayFrom(item.id, filled) ?? [])
+
+  return (
+    <form
+      class="shopping-put-away"
+      aria-label="Put away everything in the cart"
+      onSubmit={(submitted) => {
+        submitted.preventDefault()
+        onSave(wanted)
+      }}
+    >
+      <PutAwayNote />
+      {rows.map(({ item, filled }) => {
+        const fill = (changed: Partial<FilledRow>) =>
+          setHeld((was) => new Map(was).set(item.id, { ...(was.get(item.id) ?? filled), ...changed }))
+
+        return (
+          <fieldset key={item.id} class="shopping-put-away">
+            <legend class="visually-hidden">{item.name}</legend>
+            <label class="field-inline">
+              <input
+                type="checkbox"
+                class="shopping-tick"
+                aria-label={`Put away ${item.name}`}
+                checked={filled.ticked}
+                disabled={off}
+                onChange={(changed) => fill({ ticked: changed.currentTarget.checked })}
+              />
+              <span class="shopping-name">{item.name}</span>
+            </label>
+            <PutAwayFields
+              filled={filled}
+              places={places}
+              off={off || !filled.ticked}
+              named="visually-hidden"
+              onFill={fill}
+            />
+          </fieldset>
+        )
+      })}
+      <FormError error={error} />
+      <p class="row">
+        <button type="submit" disabled={off || ticked.length === 0}>
+          Put it all away
+        </button>
+        <button type="button" class="link-button" disabled={off} onClick={onCancel}>
+          Cancel
+        </button>
+      </p>
     </form>
   )
 }

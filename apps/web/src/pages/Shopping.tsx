@@ -179,7 +179,8 @@ const ToShop = ({
   const { event_id } = held
   const { list, buying_for } = held.shopping
   const [typed, setTyped] = useState<string | undefined>(undefined)
-  const { busy, error, run } = useAction(reload)
+  const acting = useAction(reload)
+  const puttingAway = useAction(reload)
   const saving = useAction(async () => {
     await reload()
     setTyped(undefined)
@@ -200,6 +201,7 @@ const ToShop = ({
     )
   }
 
+  const busy = acting.busy || puttingAway.busy
   const sittings = held.meals.map(asSitting)
   const things = new Map(held.items.map((item) => [item.id, item]))
   const sections = shoppingSections({
@@ -216,7 +218,7 @@ const ToShop = ({
   )
 
   const tick: Tick = (row, bought) => {
-    run(async () => {
+    acting.run(async () => {
       if (row.pantry_item_id !== null) {
         return bought
           ? await api.markPantryBought(event_id, row.pantry_item_id)
@@ -233,7 +235,7 @@ const ToShop = ({
 
   return (
     <>
-      <ErrorText message={error} />
+      <ErrorText message={acting.error} />
       <ErrorText message={saving.error} />
 
       <p class="row">
@@ -287,7 +289,7 @@ const ToShop = ({
           admin={admin}
           busy={busy}
           onTick={(item, ticked) =>
-            run(
+            acting.run(
               () =>
                 ticked
                   ? api.tickShoppingItem(event_id, item.id, { seen: list.seen })
@@ -296,13 +298,21 @@ const ToShop = ({
             )
           }
           onClear={(item_ids) =>
-            run(() => api.clearShopping(event_id, { item_ids, seen: list.seen }), 'Could not clear those.')
+            acting.run(
+              () => api.clearShopping(event_id, { item_ids, seen: list.seen }),
+              'Could not clear those.',
+            )
           }
-          onPutAway={(wanted, done) =>
-            run(async () => {
-              await api.putShoppingAway(event_id, { ...wanted, seen: list.seen })
-              done()
-            }, 'Could not put that away.')
+          putAwayError={puttingAway.formError}
+          onOpenPutAway={() => puttingAway.setError(undefined)}
+          onPutAway={(items, done) =>
+            puttingAway.run(
+              async () => {
+                await api.putShoppingAway(event_id, { items, seen: list.seen })
+                done()
+              },
+              items.length === 1 ? 'Could not put that away.' : 'Could not put those away.',
+            )
           }
         />
       )}

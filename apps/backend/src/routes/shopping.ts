@@ -8,7 +8,7 @@ import {
   shoppingPutAwaySchema,
   shoppingTickSchema,
 } from '@sage-burner/shared'
-import { eq } from 'drizzle-orm'
+import { inArray } from 'drizzle-orm'
 import { randomUUID } from 'node:crypto'
 
 import type { GuardDeps } from '../auth/guards.ts'
@@ -166,14 +166,17 @@ export const registerShoppingRoutes = (app: FastifyInstance, { db, sessions, now
     },
   )
 
-  const roomInGrotti = async (place_id: string): Promise<string | null> => {
-    const [row] = await db
-      .select({ grotti_place_id: pantryPlace.grotti_place_id })
+  const roomsInGrotti = async (place_ids: readonly string[]): Promise<ReadonlyMap<string, string>> => {
+    const rows = await db
+      .select({ id: pantryPlace.id, grotti_place_id: pantryPlace.grotti_place_id })
       .from(pantryPlace)
-      .where(eq(pantryPlace.id, place_id))
-      .limit(1)
+      .where(inArray(pantryPlace.id, [...new Set(place_ids)]))
 
-    return row?.grotti_place_id ?? null
+    return new Map(
+      rows.flatMap(({ id, grotti_place_id }) =>
+        grotti_place_id === null ? [] : [[id, grotti_place_id] as const],
+      ),
+    )
   }
 
   app.post<{ Params: { eventId: string } }>(
@@ -188,18 +191,19 @@ export const registerShoppingRoutes = (app: FastifyInstance, { db, sessions, now
       const on = await shoppingAs(request, reply, body.seen)
       if (on === undefined) return reply
 
-      if (!on.items.has(body.item_id)) return sendError(reply, 404)
+      const here = body.items.filter(({ item_id }) => on.items.has(item_id))
+      if (here.length === 0) return sendError(reply, 404)
 
-      const place_id = body.place_id === null ? undefined : await roomInGrotti(body.place_id)
-      if (place_id === null) return sendError(reply, 400)
+      const rooms = await roomsInGrotti(here.flatMap(({ place_id }) => place_id ?? []))
+      if (here.some(({ place_id }) => place_id !== null && !rooms.has(place_id))) return sendError(reply, 400)
 
       const put = await api.putAway(
         on.list_id,
-        {
-          item_id: body.item_id,
-          ...(place_id === undefined ? {} : { place_id }),
-          ...(body.amount === null ? {} : { amount: body.amount, unit: body.unit }),
-        },
+        here.map(({ item_id, place_id, amount, unit }) => ({
+          item_id,
+          ...(place_id === null ? {} : { place_id: rooms.get(place_id) }),
+          ...(amount === null ? {} : { amount, unit }),
+        })),
         on.by,
         on.stamp,
       )

@@ -529,7 +529,8 @@ fifteen that rounding each sitting first would ask for. The per-sitting figures
 beside the row are rounded for reading and are not what is added up.
 
 A thing the house has enough of folds away under the same line as the _plenty_
-ones above, because a buyer in the shop may still want to check. A hearted
+ones above, because a buyer in the shop may still want to check. On a list in Grotti,
+what is asked for without an amount, by a heart or "to taste", comes first there. A hearted
 thing nobody cooks with keeps exactly the row it had: no amount is invented for
 it, since a heart says "I want this here" and nothing about how much.
 

@@ -1,7 +1,7 @@
 import type { ShoppingListResponse } from '@sage-burner/shared'
 
 import { apiRoutes } from '@sage-burner/shared'
-import { eq } from 'drizzle-orm'
+import { asc, eq, inArray } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { WithGrotti } from './grotti.testing.ts'
@@ -39,13 +39,14 @@ const ticking = (method: 'DELETE' | 'PUT', burn: string, item: string, cookie: s
 const clearing = (burn: string, cookie: string, item_ids: string[]) =>
   on.call({ method: 'POST', path: apiRoutes.clearShopping.path(burn) }, cookie, { item_ids, seen: LATEST })
 
-const putting = (burn: string, cookie: string, body: object) =>
-  on.call({ method: 'POST', path: apiRoutes.putShoppingAway.path(burn) }, cookie, { seen: LATEST, ...body })
+const putting = (burn: string, cookie: string, ...items: object[]) =>
+  on.call({ method: 'POST', path: apiRoutes.putShoppingAway.path(burn) }, cookie, { items, seen: LATEST })
+
+const deedsSent = () =>
+  on.server.requests.filter(({ method, url }) => method !== 'GET' && !url.endsWith('/needs'))
 
 const lastSent = () => {
-  const sent = on.server.requests
-    .filter(({ method, url }) => method !== 'GET' && !url.endsWith('/needs'))
-    .at(-1)
+  const sent = deedsSent().at(-1)
   const body: unknown = JSON.parse(sent?.body ?? 'null')
 
   return { path: new URL(sent?.url ?? 'https://nowhere.example').pathname, body }
@@ -70,6 +71,31 @@ const givenShopping = async () => {
   const item = shown.list?.items[0]?.id ?? ''
 
   return { kim, list, burn, id, item, shown, thing }
+}
+
+const givenCart = async () => {
+  const { burn, item, id, kim, list } = await givenShopping()
+  const [cellar, attic] = [on.fake.addPlace('Cold cellar'), on.fake.addPlace('Attic')]
+  await on.db.insert(pantryPlace).values([
+    { id: CELLAR, order: 90, name: 'Cold cellar', grotti_place_id: cellar.id },
+    { id: ATTIC, order: 91, name: 'Attic', grotti_place_id: attic.id },
+  ])
+  const salt_id = await on.given.thing('Salt', { grotti_thing_id: on.fake.addThing('Salt').id })
+  await on.given.line(await on.given.sitting(burn, { label: 'Lunch' }), { pantry_item_id: salt_id })
+  const shown = await shopping(burn, kim.cookie)
+  const salt = shown.list?.items.find(({ pantry_item_id }) => pantry_item_id === salt_id)?.id ?? ''
+  await ticking('PUT', burn, item, kim.cookie)
+  await ticking('PUT', burn, salt, kim.cookie)
+
+  return {
+    burn,
+    kim,
+    list,
+    cellar,
+    attic,
+    lanterns: { id, wanted: { item_id: item, place_id: CELLAR, amount: 3, unit: 'kg' } },
+    salt: { id: salt_id, wanted: { item_id: salt, place_id: ATTIC, amount: 2, unit: 'kg' } },
+  }
 }
 
 describe('the shopping list from Grotti', () => {
@@ -208,6 +234,54 @@ describe('shopping', () => {
       stock_amount: 3,
       counted_by_said: 'Kim',
     })
+  })
+
+  it('puts several away in one go, and the pantry here knows all of them at once', async () => {
+    const { attic, burn, cellar, kim, lanterns, list, salt } = await givenCart()
+    const change = await stamp(list.id)
+    const before = deedsSent().length
+
+    expect((await putting(burn, kim.cookie, lanterns.wanted, salt.wanted)).statusCode).toBe(204)
+
+    expect(deedsSent()).toHaveLength(before + 1)
+    expect(lastSent()).toEqual({
+      path: `/api/lists/${list.id}/put-away`,
+      body: {
+        items: [
+          { ...lanterns.wanted, place_id: cellar.id },
+          { ...salt.wanted, place_id: attic.id },
+        ],
+        acting_for: { id: kim.id, name: 'Kim' },
+        change,
+      },
+    })
+    const counted = await on.db
+      .select({ name: pantryItem.name, amount: pantryItem.stock_amount, by: pantryItem.counted_by_said })
+      .from(pantryItem)
+      .where(inArray(pantryItem.id, [lanterns.id, salt.id]))
+      .orderBy(asc(pantryItem.name))
+    expect(counted).toEqual([
+      { name: 'Lanterns', amount: 3, by: 'Kim' },
+      { name: 'Salt', amount: 2, by: 'Kim' },
+    ])
+  })
+
+  it('leaves out what is no longer on the list, and puts the others away', async () => {
+    const { attic, burn, kim, salt } = await givenCart()
+    const gone = { ...salt.wanted, item_id: 'gone' }
+
+    expect((await putting(burn, kim.cookie, gone, salt.wanted)).statusCode).toBe(204)
+    expect(lastSent().body).toMatchObject({ items: [{ ...salt.wanted, place_id: attic.id }] })
+  })
+
+  it('puts nothing away when one of several goes in a room nobody knows', async () => {
+    const { burn, kim, lanterns, salt } = await givenCart()
+    const before = on.server.requests.length
+
+    const put = await putting(burn, kim.cookie, lanterns.wanted, { ...salt.wanted, place_id: NOWHERE })
+
+    expect(put.statusCode).toBe(400)
+    expect(on.server.requests).toHaveLength(before)
   })
 
   it('knows only what was on the list when it was read', async () => {

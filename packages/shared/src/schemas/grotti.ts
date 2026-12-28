@@ -126,13 +126,17 @@ export const shoppingClearSchema = z
   .strict()
 export type ShoppingClear = z.infer<typeof shoppingClearSchema>
 
-export const shoppingPutAwaySchema = z
+export const thingPutAwaySchema = z
   .object({
     item_id: grottiIdSchema,
     place_id: idSchema.nullable(),
     amount: z.number().nonnegative().max(MOST_IN_GROTTI).nullable(),
     unit: nonEmptyText(MAX_GROTTI_UNIT),
-    seen: seenSchema,
   })
+  .strict()
+export type ThingPutAway = z.infer<typeof thingPutAwaySchema>
+
+export const shoppingPutAwaySchema = z
+  .object({ items: z.array(thingPutAwaySchema).min(1).max(1000), seen: seenSchema })
   .strict()
 export type ShoppingPutAway = z.infer<typeof shoppingPutAwaySchema>
