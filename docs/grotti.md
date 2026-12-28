@@ -219,9 +219,15 @@ of a burn that has ended, or while Grotti only cannot be reached, since a server
 not news. It is sent within a minute of being noticed. A connection that has been ended is noticed
 within a minute as well, a right that has been taken away the next time it is needed, and a list
 that is gone when something is sent to it or it is read. The list of a burn ahead is read at least
-once an hour, also when nobody has opened it. What has been told is remembered in `grotti_setting.trouble_told_at` and
-`grotti_list.gone_told_at`, so that a restart does not repeat it, and tells what was not told yet. Both are emptied when
-it works again, so the next time is told too.
+once an hour, also when nobody has opened it. One that is gone is asked for as often, so it is used
+again within an hour of being shared again.
+
+What has been told is remembered in `grotti_setting.trouble_told_at` and
+`grotti_list.gone_told_at`, so that a restart does not repeat it. They are written just before the
+notifications are, and closing waits a few seconds for those, so only a server that is cut off
+between the two leaves something untold. No bell waits for a push service.
+The first is emptied by connecting again and the second when the list can be read again, or is chosen
+again, so the next time is told too, and a list that is still gone after connecting again is not told twice.
 
 A copy of the database that is started somewhere else can also stop the connection.
 [deploying.md](./deploying.md#starting-a-copy) has what to do before that.

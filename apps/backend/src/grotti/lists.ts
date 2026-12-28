@@ -48,10 +48,7 @@ const isTied = (db: Database) =>
   )
 
 const noteGone = async ({ db, now }: ListDeps, list_id: string) => {
-  await db
-    .update(grottiList)
-    .set({ gone_at: now().toISOString() })
-    .where(and(eq(grottiList.id, list_id), isNull(grottiList.gone_at)))
+  await db.update(grottiList).set({ gone_at: now().toISOString() }).where(eq(grottiList.id, list_id))
 }
 
 const letGo = async ({ db, api }: ListDeps, list_id: string): Promise<Told> => {
@@ -282,10 +279,9 @@ export const keepLists = async (deps: ListDeps): Promise<Refusal[]> => {
   return refusals
 }
 
-const UNREAD_FOR_MS = 60 * 60 * 1000
+const UNASKED_FOR_MS = 60 * 60 * 1000
 
-export const listsToRead = async (deps: ListDeps): Promise<string[]> => {
-  const { db, now } = deps
+export const listsToRead = async ({ db, now }: ListDeps): Promise<string[]> => {
   const with_flags = await db
     .selectDistinct({ id: grottiList.id })
     .from(pantryItem)
@@ -293,19 +289,17 @@ export const listsToRead = async (deps: ListDeps): Promise<string[]> => {
     .where(isNull(grottiList.gone_at))
     .orderBy(asc(grottiList.id))
 
-  const long_ago = new Date(now().getTime() - UNREAD_FOR_MS).toISOString()
-  const unread = await db
-    .select({ id: grottiList.id })
-    .from(grottiList)
-    .where(
-      and(
-        inArray(grottiList.id, await listsInUse(deps)),
-        or(isNull(grottiList.read_at), lte(grottiList.read_at, long_ago)),
-      ),
-    )
+  const long_ago = new Date(now().getTime() - UNASKED_FOR_MS).toISOString()
+  const last_asked = sql`coalesce(${grottiList.gone_at}, ${grottiList.read_at}, '')`
+  const unasked = await db
+    .selectDistinct({ id: grottiList.id })
+    .from(event)
+    .innerJoin(eventShopping, eq(eventShopping.event_id, event.id))
+    .innerJoin(grottiList, eq(grottiList.id, eventShopping.list_id))
+    .where(and(gte(event.end_date, todayIso(now)), lte(last_asked, long_ago)))
     .orderBy(asc(grottiList.id))
 
-  return [...new Set([...with_flags, ...unread].map(({ id }) => id))]
+  return [...new Set([...with_flags, ...unasked].map(({ id }) => id))]
 }
 
 export const readList = async (deps: ListDeps, list_id: string): Promise<Told> => {

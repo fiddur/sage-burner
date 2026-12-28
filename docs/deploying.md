@@ -120,16 +120,17 @@ if one goes wrong.
 Where Grotti is connected, **a copy that is started somewhere else can end the live
 connection.** It holds the same tokens, and a refresh token is replaced each time
 it is used, about once an hour. When one that has been replaced comes back more
-than a minute later, Grotti ends the connection for both. **Disconnect Grotti** in the
-copy can end it as well. So run this on the copy before starting it, with Node 24:
+than a minute later, Grotti ends the connection for both. **Disconnect Grotti** in a copy that
+still has them ends it as well. So run this on the copy before starting it, with Node 24:
 
 ```sh
 node -e "const {DatabaseSync}=require('node:sqlite');
-         new DatabaseSync(process.argv[1]).exec(\"UPDATE grotti_setting SET trouble = 'stopped', trouble_told_at = connected_at, access_token = '', refresh_token = ''\")" \
+         new DatabaseSync(process.argv[1]).exec(\"UPDATE grotti_setting SET trouble = 'stopped', access_token = '', refresh_token = ''\")" \
   ./sage-burner-<stamp>.sqlite
 ```
 
-The copy then shows the pantry and the lists as they were, and asks nothing of Grotti.
+The copy then shows the pantry and the lists as they were, and asks nothing of Grotti, also when
+Grotti is disconnected in it. No admin gets a notification about it from the copy.
 
 ## Restoring
 

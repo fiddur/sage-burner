@@ -5,10 +5,17 @@ import type { Notifier } from '../push/notify.ts'
 import type { MovePantry, PantryCopy, SyncPantry } from './service.ts'
 
 import { createDb, runMigrations } from '../db/index.ts'
-import { accountRole, grottiSetting, pantryItem } from '../db/schema.ts'
+import { accountRole, grottiList, grottiSetting, pantryItem } from '../db/schema.ts'
 import { givens } from './burn.testing.ts'
 import { createFakeGrottiHttp } from './http.testing.ts'
-import { createGrotti, LIST_WAIT_MS, REFRESH_WAIT_MS, SOON_MS, TROUBLED_WAIT_MS } from './service.ts'
+import {
+  CLOSE_WAIT_MS,
+  createGrotti,
+  LIST_WAIT_MS,
+  REFRESH_WAIT_MS,
+  SOON_MS,
+  TROUBLED_WAIT_MS,
+} from './service.ts'
 import { grottiSettingFor } from './setting.ts'
 
 const NOW = new Date('2026-09-18T12:00:00.000Z')
@@ -190,6 +197,7 @@ describe('every minute', () => {
   it('reads the lists that something was added to, so that nobody has to open them', async () => {
     const { grotti } = await build()
     const list = await givenList()
+    await handle.db.update(grottiList).set({ read_at: NOW.toISOString() })
     server.fake.addList('Unread')
     await givens(handle.db).thing('Candles', {
       need_more_at: NOW.toISOString(),
@@ -266,6 +274,32 @@ describe('telling the admins that it has stopped', () => {
 
     expect(notify).not.toHaveBeenCalled()
     expect((await grottiSettingFor(handle.db))?.trouble_told_at).toBeNull()
+  })
+
+  it('waits with closing for what is being told, but not for ever', async () => {
+    await givenAdmin('Salt')
+    const slow = held()
+    const notify = vi.fn<Notifier>(() => slow.promise)
+    const { grotti } = await build({}, { trouble: 'stopped' }, notify)
+    const ticked = grotti.tick()
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(1))
+
+    vi.useFakeTimers()
+    let closed = 0
+    const closing = () => grotti.close().then(() => (closed += 1))
+    const first = closing()
+    await vi.advanceTimersByTimeAsync(CLOSE_WAIT_MS - 1)
+    expect(closed).toBe(0)
+    await vi.advanceTimersByTimeAsync(1)
+    await first
+    expect(closed).toBe(1)
+
+    const second = closing()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(closed).toBe(1)
+    slow.settle()
+    await Promise.all([second, ticked])
+    expect(closed).toBe(2)
   })
 })
 

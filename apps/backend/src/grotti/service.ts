@@ -125,6 +125,7 @@ export const createGrotti = ({ db, http, now, log, pantry, notify }: GrottiDeps)
   let timer: ReturnType<typeof setTimeout> | undefined
   let progress: Moving = { done: 0, total: 0, running: false }
   let moving_for: string | undefined
+  let telling: Promise<void> = Promise.resolve()
 
   const working = async (): Promise<GrottiAtWork | undefined> => {
     const setting = await grottiSettingFor(db)
@@ -312,7 +313,8 @@ export const createGrotti = ({ db, http, now, log, pantry, notify }: GrottiDeps)
       await sync()
       await readLists()
       await keep()
-      await tellAdmins()
+      telling = tellAdmins()
+      await telling
     },
     soon,
     keepAndRead: async (list_id) => await isDoneWithin(Promise.all([keep(), readOne(list_id)]), LIST_WAIT_MS),
@@ -327,7 +329,7 @@ export const createGrotti = ({ db, http, now, log, pantry, notify }: GrottiDeps)
     close: async () => {
       closed = true
       clearTimeout(timer)
-      await within(queue.drain(), CLOSE_WAIT_MS)
+      await within(Promise.allSettled([queue.drain(), telling]), CLOSE_WAIT_MS)
     },
   }
 }

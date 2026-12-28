@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { DbHandle } from './client.ts'
 
+import { statementForACopy } from '../grotti/copy.testing.ts'
 import { createDb } from './client.ts'
 import { migrationsFolder, runMigrations } from './migrate.ts'
 import {
@@ -2725,5 +2726,29 @@ describe('leaving the pantry and the ticks to Grotti', () => {
       expect(rowsIn(fresh, 'meal_ingredient')).toEqual([])
       expect(run("DELETE FROM pantry_item WHERE id = 'i-rice'")).not.toThrow()
     })
+  })
+})
+
+describe('a backup from when nobody was told that Grotti had stopped', () => {
+  it('is made ready for a copy by the statement in the docs, and can then be started', () => {
+    const fresh = createDb({ url: ':memory:' })
+    try {
+      runMigrations(fresh, stagedThrough('20261228110000_grotti_trouble').staged)
+      fresh.client.exec(`
+        INSERT INTO grotti_setting (id, address, client_id, connection_id, access_token, refresh_token, expires_at, connected_at)
+          VALUES ('installation', 'https://grotti.example', 'app', 'first', 'access-1', 'refresh-1', '${NOW}', '${NOW}');
+      `)
+
+      fresh.client.exec(statementForACopy())
+      runMigrations(fresh, migrationsFolder)
+
+      expect(fresh.client.prepare('select * from grotti_setting').get()).toMatchObject({
+        trouble: 'stopped',
+        access_token: '',
+        refresh_token: '',
+      })
+    } finally {
+      fresh.close()
+    }
   })
 })
