@@ -1,7 +1,12 @@
-import type { GrottiResponse } from '@sage-burner/shared'
+import type {
+  GrottiResponse,
+  NotificationsResponse,
+  PantryListResponse,
+  ShoppingListResponse,
+} from '@sage-burner/shared'
 
 import { apiRoutes } from '@sage-burner/shared'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { WithGrotti } from './grotti.testing.ts'
@@ -19,6 +24,7 @@ import { GROTTI_STATE_TTL_SECONDS } from '../grotti/connecting.ts'
 import { createFakeGrotti } from '../grotti/fake.testing.ts'
 import { createFakeGrottiHttp, GROTTI_ADDRESS } from '../grotti/http.testing.ts'
 import { grottiSettingFor } from '../grotti/setting.ts'
+import { readDocument } from './documents.ts'
 import { buildWithGrotti, START } from './grotti.testing.ts'
 
 let on: WithGrotti
@@ -412,6 +418,123 @@ describe('choosing the household and moving there', () => {
 
     expect((await on.call(at('moveToGrotti'), elin.cookie)).statusCode).toBe(200)
     await untilWorking(elin.cookie)
+  })
+})
+
+const bellOf = async (cookie: string) =>
+  (
+    await on.call({ method: 'GET', path: apiRoutes.getMyNotifications.path() }, cookie)
+  ).json<NotificationsResponse>()
+
+describe('telling the organisers that it has stopped', () => {
+  it('rings the bell of each of them once, and of nobody else', async () => {
+    const [kim, salt, member, applicant] = [
+      await on.someone(['admin']),
+      await on.someone(['admin', 'member'], 'Salt'),
+      await on.someone(['member'], 'Saffron'),
+      await on.someone([]),
+    ]
+    await on.given.connection(on.server.issue())
+    await on.app.grotti.tick()
+    expect((await bellOf(kim.cookie)).notifications).toEqual([])
+
+    on.server.end()
+    for (const _ of [1, 2, 3]) await on.app.grotti.tick()
+
+    for (const { cookie } of [kim, salt]) {
+      expect((await bellOf(cookie)).notifications).toEqual([
+        expect.objectContaining({
+          category: 'grotti_trouble',
+          body: expect.stringContaining('no longer let in by Grotti'),
+          link: '/admin/grotti',
+        }),
+      ])
+    }
+    for (const { cookie } of [member, applicant]) expect((await bellOf(cookie)).notifications).toEqual([])
+  })
+
+  it('says which list is gone, for which burn', async () => {
+    const kim = await on.someone(['admin'])
+    await on.given.connection(on.server.issue())
+    on.fake.addThing('Rice')
+    const food = on.fake.addList('Food')
+    const burn = await on.given.burn()
+    await on.given.tied(burn, food.id)
+    await on.given.line(await on.given.sitting(burn))
+    on.fake.lists.splice(0, 1, { ...food, gone: true })
+    for (const _ of [1, 2]) await on.app.grotti.tick()
+
+    expect((await bellOf(kim.cookie)).notifications.map(({ body }) => body)).toEqual([
+      expect.stringContaining('The shopping list Food for Autumn burn is gone in Grotti'),
+    ])
+  })
+
+  it('notices that a list is gone within an hour, though nobody has opened it or changed a sitting', async () => {
+    const kim = await on.someone(['admin'])
+    await on.given.connection(on.server.issue())
+    on.fake.addThing('Rice')
+    const food = on.fake.addList('Food')
+    await on.given.tied(await on.given.burn(), food.id)
+    for (const _ of [1, 2]) await on.app.grotti.tick()
+
+    const asked = () => on.server.requests.filter(({ url }) => url.endsWith(`/api/lists/${food.id}`)).length
+    expect(asked()).toBe(1)
+
+    on.fake.lists.splice(0, 1, { ...food, gone: true })
+    await on.app.grotti.tick()
+    expect((await bellOf(kim.cookie)).notifications).toEqual([])
+
+    on.later(60 * 60 * 1000)
+    await on.app.grotti.tick()
+    expect((await bellOf(kim.cookie)).notifications).toHaveLength(1)
+  })
+})
+
+describe('a copy of the database that is started beside the live one', () => {
+  const quieted = () => {
+    const [statement = ''] =
+      /UPDATE grotti_setting SET [^"\\]+/u.exec(readDocument('docs/deploying.md')) ?? []
+    on.db.run(sql.raw(statement))
+  }
+
+  const opened = async (cookie: string, burn: string) => {
+    await on.app.grotti.tick()
+    const pantry = await on.call({ method: 'GET', path: apiRoutes.getPantry.path() }, cookie)
+    const shopping = await on.call({ method: 'GET', path: apiRoutes.getShoppingList.path(burn) }, cookie)
+
+    return { pantry: pantry.json<PantryListResponse>(), shopping: shopping.json<ShoppingListResponse>() }
+  }
+
+  it('asks nothing of Grotti and tells nobody after the statement in the docs, and shows its copy', async () => {
+    const kim = await on.someone(['admin', 'member'])
+    await on.given.connection(on.server.issue())
+    on.fake.addThing('Rice')
+    const burn = await on.given.burn()
+    await on.given.tied(burn, on.fake.addList('Food').id, 2)
+    const sitting = await on.given.sitting(burn)
+    await on.given.line(sitting)
+    const live = await opened(kim.cookie, burn)
+    const asked = on.server.requests.length
+    expect(live.shopping.list?.items.map(({ name }) => name)).toEqual(['Saffron'])
+
+    quieted()
+    await on.given.line(sitting, { name: 'Candles' })
+    const copy = await opened(kim.cookie, burn)
+
+    expect(on.server.requests).toHaveLength(asked)
+    expect(copy.pantry).toEqual({
+      items: live.pantry.items,
+      grotti: { ...live.pantry.grotti, trouble: 'stopped' },
+    })
+    expect(copy.shopping.list).toEqual({ ...live.shopping.list, trouble: 'stopped' })
+    expect((await bellOf(kim.cookie)).notifications).toEqual([])
+    expect(await settingNow()).toMatchObject({ access_token: '', refresh_token: '' })
+  })
+
+  it('is left as it is by that statement when nothing was connected', async () => {
+    quieted()
+
+    expect(await settingNow()).toBeUndefined()
   })
 })
 

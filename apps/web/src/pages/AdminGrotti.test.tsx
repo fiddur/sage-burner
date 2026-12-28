@@ -209,6 +209,20 @@ describe('choosing the household', () => {
     )
   })
 
+  it('says who will see what before the choice is made, where there is one to make', async () => {
+    renderPage(stub(answer({ state: 'choosing', household: null, households: HOUSEHOLDS })))
+    const said = await screen.findByText(/Every member here will see the whole pantry of that household/)
+    const choice = screen.getByRole('group', { name: 'Which household keeps the pantry?' })
+
+    expect(said.textContent).toMatch(/also what the household has put there for itself/)
+    expect(said.compareDocumentPosition(choice)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    cleanup()
+
+    renderPage(stub(answer({ state: 'choosing', household: null })))
+    expect(await screen.findByText(/You are in no household in Grotti/)).toBeTruthy()
+    expect(screen.queryByText(/Every member here/)).toBeNull()
+  })
+
   it('tells being in no household apart from not reaching Grotti', async () => {
     renderPage(stub(answer({ state: 'choosing', household: null })))
     expect(await screen.findByText(/You are in no household in Grotti/)).toBeTruthy()
@@ -315,9 +329,10 @@ describe('Grotti at work', () => {
     expect(screen.getByText(/^Connected by Ada 30 Jul.*Last read 31 Jul/)).toBeTruthy()
   })
 
-  it('gives each burn its list', async () => {
+  it('gives each burn its list, and says who sees what is on it', async () => {
     const setBurnShoppingList = saved()
     renderPage(working({ setBurnShoppingList }))
+    expect(await screen.findByText(/Every member here sees everything on the list of a burn/)).toBeTruthy()
 
     expect(await screen.findByLabelText('Shopping list for Summer burn')).toHaveProperty('value', 'l-1')
     fireEvent.change(screen.getByLabelText('Shopping list for Winter burn'), { target: { value: 'l-2' } })

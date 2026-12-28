@@ -18,7 +18,8 @@ ticks are Grotti's. [food.md](./food.md) says how each of them works on the page
 3. Grotti asks what this app may do. It needs the lists, the pantry and acting for people
    without an account. Either share every list, or the ones a burn is to use; a list made
    from here is shared by itself.
-4. Choose which household keeps the pantry, and say what happens to a thing that is in both
+4. Choose which household keeps the pantry. Every member here will see all of it, and
+   everything on the lists that burns use. Then say what happens to a thing that is in both
    pantries. **If the pantry has been copied to Grotti already, choose to keep the rooms and
    amounts that Grotti has.** Then the move starts, and the page says how far it has come.
 5. Choose a shopping list for each burn, or make a new one. Two burns can share a list.
@@ -180,6 +181,19 @@ account here, which is how Grotti tells two people of the same name apart. **Nev
 If the connection is ended in Grotti, a right it needs is taken away, or whoever made it
 leaves the household, the pages say so and keep showing the copy. An admin connects again under ⚙️ → Grotti, and the lists stay
 chosen where it is the same household.
+
+**Every admin gets one notification** when the connection stops, and one for a list that is gone
+or no longer shared, with the names of the burns ahead that use it. Nothing is sent for the list
+of a burn that has ended, or while Grotti only cannot be reached, since a server that restarts is
+not news. It is sent within a minute of being noticed. A connection that has been ended is noticed
+within a minute as well, a right that has been taken away the next time it is needed, and a list
+that is gone when something is sent to it or it is read. The list of a burn ahead is read at least
+once an hour, also when nobody has opened it. What has been told is remembered in `grotti_setting.trouble_told_at` and
+`grotti_list.gone_told_at`, so that a restart does not repeat it, and tells what was not told yet. Both are emptied when
+it works again, so the next time is told too.
+
+A copy of the database that is started somewhere else can also stop the connection.
+[deploying.md](./deploying.md#starting-a-copy) has what to do before that.
 
 **Disconnect Grotti** hides the pages and keeps the copy, with the counts as they were last
 read. The list and what was on it stay in Grotti. When Grotti cannot be told, the page says so,

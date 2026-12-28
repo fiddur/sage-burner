@@ -115,6 +115,7 @@ export const saveConnection = (
     move_problem: null,
     read_at: kept === undefined ? null : (before?.read_at ?? null),
     trouble: null,
+    trouble_told_at: null,
   }
 
   try {
@@ -123,7 +124,7 @@ export const saveConnection = (
         tx.delete(grottiList).run()
         tx.update(pantryItem).set({ grotti_seq: 0 }).run()
       } else {
-        tx.update(grottiList).set({ sent_hash: null, gone_at: null }).run()
+        tx.update(grottiList).set({ sent_hash: null, gone_at: null, gone_told_at: null }).run()
       }
 
       tx.insert(grottiSetting)
@@ -153,7 +154,10 @@ export const tieList = (
     if (list !== undefined) {
       tx.insert(grottiList)
         .values(list)
-        .onConflictDoUpdate({ target: grottiList.id, set: { name: list.name, gone_at: null } })
+        .onConflictDoUpdate({
+          target: grottiList.id,
+          set: { name: list.name, gone_at: null, gone_told_at: null },
+        })
         .run()
     }
 

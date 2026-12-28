@@ -156,6 +156,7 @@ export const notificationCategories = [
   'new_version',
   'application',
   'place_donated',
+  'grotti_trouble',
   'application_news',
   'payment_reminder',
 ] as const
@@ -315,6 +316,12 @@ export const notificationCategoryInfo = {
   application: { label: 'Somebody applies to join', on: true, email: false, about: 'admin' },
   place_donated: {
     label: 'Somebody leaves a paid place to the hosts',
+    on: true,
+    email: false,
+    about: 'admin',
+  },
+  grotti_trouble: {
+    label: 'The connection to Grotti stops working',
     on: true,
     email: false,
     about: 'admin',
