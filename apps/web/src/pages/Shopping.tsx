@@ -181,6 +181,7 @@ const ToShop = ({
   const [typed, setTyped] = useState<string | undefined>(undefined)
   const acting = useAction(reload)
   const puttingAway = useAction(reload)
+  const [gone, setGone] = useState<readonly string[]>([])
   const saving = useAction(async () => {
     await reload()
     setTyped(undefined)
@@ -304,11 +305,16 @@ const ToShop = ({
             )
           }
           putAwayError={puttingAway.formError}
-          onOpenPutAway={() => puttingAway.setError(undefined)}
+          gone={gone}
+          onOpenPutAway={() => {
+            puttingAway.setError(undefined)
+            setGone([])
+          }}
           onPutAway={(items, done) =>
             puttingAway.run(
               async () => {
-                await api.putShoppingAway(event_id, { items, seen: list.seen })
+                const said = await api.putShoppingAway(event_id, { items, seen: list.seen })
+                setGone(list.items.filter(({ id }) => said.gone.includes(id)).map(({ name }) => name))
                 done()
               },
               items.length === 1 ? 'Could not put that away.' : 'Could not put those away.',

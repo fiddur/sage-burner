@@ -47,9 +47,18 @@ interface FakeItem {
   enough: boolean
   ticks: { by: { name: string }; at: string }[]
   comments: unknown[]
-  kept: null
+  kept: { removal: FakeRemoval; because: unknown[] } | null
   removed: object | null
+  removals: FakeRemoval[]
+  touched: number
   also_ids: string[]
+}
+
+interface FakeRemoval {
+  did: 'cleared' | 'needs' | 'put_away' | 'removed'
+  by: { name: string }
+  at: string
+  seq: number
 }
 
 interface Sent {
@@ -284,8 +293,25 @@ export const createFakeGrotti = ({
     comments: [],
     kept: null,
     removed: null,
+    removals: [],
+    touched: 0,
     also_ids: [],
   })
+
+  const seenIn = ({ change }: Sent) => change?.seen ?? Infinity
+
+  const touchItem = (item: FakeItem, sent: Sent) => {
+    item.touched = note('item')
+    item.removals = item.removals.filter((removal) => removal.seq > seenIn(sent))
+    if (item.removals.length === 0) item.kept = null
+  }
+
+  const removeItem = (item: FakeItem, did: FakeRemoval['did'], sent: Sent) => {
+    const removal = { did, by: who(sent), at, seq: note('item') }
+    item.removals = [...item.removals.filter(({ seq: was }) => was > seenIn(sent)), removal]
+    if (item.touched > seenIn(sent)) item.kept = { removal, because: [] }
+    else Object.assign(item, { kept: null, removed: removal })
+  }
 
   const onList = (list_id: string, name: string, thing_id: string | null) =>
     items.find(
@@ -322,7 +348,7 @@ export const createFakeGrotti = ({
     }
 
     for (const item of items.filter((one) => one.list_id === list_id && one.parts.length === 0)) {
-      if (item.ticks.length === 0) item.removed ??= {}
+      if (item.ticks.length === 0 && item.removed === null) removeItem(item, 'needs', {})
     }
 
     for (const item of items) {
@@ -344,29 +370,34 @@ export const createFakeGrotti = ({
   const itemIn = (id: string) =>
     items.find((one) => one.removed === null && (one.id === id || one.also_ids.includes(id)))
 
-  const takeOff = (list_id: string, ids: readonly (string | undefined)[]) => {
-    const taken = items.filter(
-      (one) => one.list_id === list_id && ids.includes(one.id) && one.ticks.length > 0,
+  const inCart = (list_id: string, ids: readonly (string | undefined)[]) =>
+    items.filter(
+      (one) =>
+        one.list_id === list_id &&
+        [one.id, ...one.also_ids].some((id) => ids.includes(id)) &&
+        one.ticks.length > 0 &&
+        one.removed === null,
     )
-    for (const one of taken) one.removed = {}
-
-    return taken
-  }
 
   const putAway = (list_id: string, sent: Sent) => {
-    const taken = takeOff(
+    const all = inCart(
       list_id,
       (sent.items ?? []).map((one) => one.item_id),
     )
+    const taken = all.filter(
+      ({ removals }) => !removals.some(({ did, seq: was }) => did === 'put_away' && was > seenIn(sent)),
+    )
+    for (const one of all) removeItem(one, 'put_away', sent)
 
     return written(
       ...taken.flatMap((one) => {
         const thing = one.thing_id === null ? undefined : thingOf(one.thing_id)
-        const { place_id, amount, unit } = sent.items?.find((entry) => entry.item_id === one.id) ?? {}
+        const { place_id, amount, unit } =
+          sent.items?.find(({ item_id = '' }) => [one.id, ...one.also_ids].includes(item_id)) ?? {}
 
         return thing === undefined
           ? []
-          : [count(thing, { place_id, amount, unit, level: 'some', acting_for: sent.acting_for })]
+          : [putIn(thing, place_id ?? null, amount ?? null, unit ?? null, sent.change?.made_at, who(sent))]
       }),
     )
   }
@@ -519,7 +550,7 @@ export const createFakeGrotti = ({
       'POST',
       /^\/api\/lists\/([^/]+)\/clear$/u,
       onAList((id, sent) => {
-        takeOff(id, sent.item_ids ?? [])
+        for (const one of inCart(id, sent.item_ids ?? [])) removeItem(one, 'cleared', sent)
 
         return ok(written())
       }),
@@ -530,20 +561,22 @@ export const createFakeGrotti = ({
       /^\/api\/lists\/([^/]+)\/items\/([^/]+)\/tick$/u,
       onAnItem((item, sent) => {
         item.ticks = [{ by: who(sent), at }]
+        touchItem(item, sent)
       }),
     ],
     [
       'POST',
       /^\/api\/lists\/([^/]+)\/items\/([^/]+)\/untick$/u,
-      onAnItem((item) => {
+      onAnItem((item, sent) => {
         item.ticks = []
+        touchItem(item, sent)
       }),
     ],
     [
       'POST',
       /^\/api\/lists\/([^/]+)\/items\/([^/]+)\/remove$/u,
-      onAnItem((item) => {
-        item.removed = {}
+      onAnItem((item, sent) => {
+        removeItem(item, 'removed', sent)
       }),
     ],
   ]

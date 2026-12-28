@@ -1,4 +1,4 @@
-import type { ShoppingListResponse } from '@sage-burner/shared'
+import type { ShoppingListResponse, ShoppingPutAwayResponse } from '@sage-burner/shared'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 
 import {
@@ -104,18 +104,26 @@ export const registerShoppingRoutes = (app: FastifyInstance, { db, sessions, now
 
     return {
       list_id: list.id,
-      items: new Set(list.items.filter(({ removed }) => !removed).map(({ id }) => id)),
+      items: new Set(
+        list.items.filter(({ removed }) => !removed).flatMap(({ id, also_ids }) => [id, ...also_ids]),
+      ),
       by: { id: viewer.account_id, name: viewer.name ?? 'Somebody' },
       stamp: { id: randomUUID(), made_at: now().toISOString(), seen: Math.min(seen, list.seen) },
     }
   }
 
-  const settled = async (reply: FastifyReply, list_id: string, done: Answer<unknown>) => {
+  const settled = async (
+    reply: FastifyReply,
+    list_id: string,
+    done: Answer<unknown>,
+    said?: ShoppingPutAwayResponse,
+  ) => {
     if (!done.ok && done.why !== 'refused') return sendRefusal(reply, done)
 
     await grotti.read(list_id)
+    if (!done.ok) return sendRefusal(reply, done)
 
-    return done.ok ? reply.code(204).send() : sendRefusal(reply, done)
+    return said === undefined ? reply.code(204).send() : reply.send(said)
   }
 
   const onItem =
@@ -192,10 +200,12 @@ export const registerShoppingRoutes = (app: FastifyInstance, { db, sessions, now
       if (on === undefined) return reply
 
       const here = body.items.filter(({ item_id }) => on.items.has(item_id))
-      if (here.length === 0) return sendError(reply, 404)
+      const gone = body.items.flatMap(({ item_id }) => (on.items.has(item_id) ? [] : item_id))
+      const said: ShoppingPutAwayResponse = { gone }
+      if (here.length === 0) return reply.send(said)
 
       const rooms = await roomsInGrotti(here.flatMap(({ place_id }) => place_id ?? []))
-      if (here.some(({ place_id }) => place_id !== null && !rooms.has(place_id))) return sendError(reply, 400)
+      if (here.some(({ place_id }) => place_id !== null && !rooms.has(place_id))) return sendError(reply, 412)
 
       const put = await api.putAway(
         on.list_id,
@@ -209,7 +219,7 @@ export const registerShoppingRoutes = (app: FastifyInstance, { db, sessions, now
       )
       if (put.ok) grotti.learn(put.value.changes.flatMap(({ thing }) => thing ?? []))
 
-      return await settled(reply, on.list_id, put)
+      return await settled(reply, on.list_id, put, said)
     },
   )
 }
