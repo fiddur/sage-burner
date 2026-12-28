@@ -1,7 +1,7 @@
 import type { SQLWrapper } from 'drizzle-orm'
 
 import { adminGrottiPage } from '@sage-burner/shared'
-import { and, asc, eq, exists, gte, isNotNull, isNull } from 'drizzle-orm'
+import { and, asc, eq, exists, gte, isNotNull, isNull, ne } from 'drizzle-orm'
 
 import type { Database } from '../db/index.ts'
 import type { Told } from '../push/notify.ts'
@@ -41,9 +41,14 @@ export const tellOfTrouble = async (telling: Telling): Promise<void> => {
   const stopped = await db
     .update(grottiSetting)
     .set({ trouble_told_at: told_at })
-    .where(and(eq(grottiSetting.trouble, 'stopped'), isNull(grottiSetting.trouble_told_at)))
+    .where(
+      and(
+        eq(grottiSetting.trouble, 'stopped'),
+        isNull(grottiSetting.trouble_told_at),
+        ne(grottiSetting.refresh_token, ''),
+      ),
+    )
     .returning({ id: grottiSetting.id })
-  if (stopped.length > 0) await tell(STOPPED)
 
   const gone = await db
     .update(grottiList)
@@ -56,13 +61,17 @@ export const tellOfTrouble = async (telling: Telling): Promise<void> => {
       ),
     )
     .returning({ id: grottiList.id, name: grottiList.name })
-  for (const { id, name } of gone) {
-    const burns = await burnsAheadWith(telling, id)
-    await tell(
-      isGoneFor(
-        name,
-        burns.map((burn) => burn.name),
-      ),
-    )
-  }
+
+  await Promise.all([
+    ...stopped.map(async () => await tell(STOPPED)),
+    ...gone.map(async ({ id, name }) => {
+      const burns = await burnsAheadWith(telling, id)
+      await tell(
+        isGoneFor(
+          name,
+          burns.map((burn) => burn.name),
+        ),
+      )
+    }),
+  ])
 }

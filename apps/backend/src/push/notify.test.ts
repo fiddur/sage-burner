@@ -7,9 +7,19 @@ import type { EmailChannel, Told } from './notify.ts'
 import type { PushDeps } from './push.ts'
 
 import { createDb, runMigrations } from '../db/index.ts'
-import { account, accountRole, attendance, event, notification, notificationSetting } from '../db/schema.ts'
+import {
+  account,
+  accountRole,
+  attendance,
+  event,
+  installation,
+  INSTALLATION_ID,
+  notification,
+  notificationSetting,
+} from '../db/schema.ts'
 import { createEmailQueue } from '../mail/queue.ts'
 import { notifyAdmins, recordAndPush, switchedOn, tellAttendees, wants } from './notify.ts'
+import { rememberSubscription } from './push.ts'
 
 const NOW = '2026-08-03T00:00:00.000Z'
 const BURN = '9f1c2f2a-6f1a-4a2e-9c6d-2f0a1b3c4d5e'
@@ -223,6 +233,36 @@ describe('telling the organisers', () => {
 
     expect(count).toBe(2)
     expect(told.toSorted()).toEqual([first, second].toSorted())
+  })
+
+  it('writes to every bell while a push service has not answered', async () => {
+    const answers: (() => void)[] = []
+    const deps: PushDeps = {
+      ...build(),
+      deliver: () => new Promise((resolve) => answers.push(() => resolve('sent'))),
+    }
+    await db()
+      .insert(installation)
+      .values({ id: INSTALLATION_ID, title: 'Sage Burner' })
+      .onConflictDoNothing()
+    for (const admin of [await givenAdmin(), await givenAdmin(), await givenAdmin()]) {
+      await rememberSubscription(deps, admin, {
+        endpoint: `https://push.example/${admin}`,
+        p256dh: 'p',
+        auth: 'a',
+      })
+    }
+
+    const telling = notifyAdmins(
+      db(),
+      recordAndPush(deps, NOW_AT, () => undefined),
+      { ...TOLD, category: 'grotti_trouble' },
+    )
+    await vi.waitFor(() => expect(answers).toHaveLength(3))
+    expect(await db().select().from(notification)).toHaveLength(3)
+
+    for (const answer of answers) answer()
+    expect(await telling).toBe(3)
   })
 
   it('leaves out an admin named as an exception, so nobody hears about their own click', async () => {

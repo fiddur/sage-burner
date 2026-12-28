@@ -21,10 +21,10 @@ import {
   pantryPlace,
 } from '../db/schema.ts'
 import { GROTTI_STATE_TTL_SECONDS } from '../grotti/connecting.ts'
+import { statementForACopy } from '../grotti/copy.testing.ts'
 import { createFakeGrotti } from '../grotti/fake.testing.ts'
 import { createFakeGrottiHttp, GROTTI_ADDRESS } from '../grotti/http.testing.ts'
 import { grottiSettingFor } from '../grotti/setting.ts'
-import { readDocument } from './documents.ts'
 import { buildWithGrotti, START } from './grotti.testing.ts'
 
 let on: WithGrotti
@@ -488,14 +488,70 @@ describe('telling the organisers that it has stopped', () => {
     await on.app.grotti.tick()
     expect((await bellOf(kim.cookie)).notifications).toHaveLength(1)
   })
+
+  it('uses a list again within an hour of its being shared again, though nobody has opened it', async () => {
+    const kim = await on.someone(['admin'])
+    await on.given.connection(on.server.issue())
+    on.fake.addThing('Rice')
+    const food = on.fake.addList('Food')
+    await on.given.tied(await on.given.burn(), food.id)
+    const listNow = async () => (await current(kim.cookie)).burns[0]?.list
+
+    on.fake.lists.splice(0, 1, { ...food, gone: true })
+    await on.app.grotti.tick()
+    expect(await listNow()).toMatchObject({ gone: true })
+
+    on.fake.lists.splice(0, 1, food)
+    on.later(60 * 60 * 1000 - 1)
+    await on.app.grotti.tick()
+    expect(await listNow()).toMatchObject({ gone: true })
+
+    on.later(1)
+    await on.app.grotti.tick()
+    expect(await listNow()).toMatchObject({ gone: false })
+    expect((await bellOf(kim.cookie)).notifications).toHaveLength(1)
+  })
+
+  it('asks about a list that is still gone once an hour, and tells of it once', async () => {
+    const kim = await on.someone(['admin'])
+    await on.given.connection(on.server.issue())
+    on.fake.addThing('Rice')
+    const food = on.fake.addList('Food')
+    await on.given.tied(await on.given.burn(), food.id)
+    await on.given.thing('Candles', {
+      need_more_at: START.toISOString(),
+      need_more_list_id: food.id,
+      need_more_item_id: 'item-1',
+    })
+    on.fake.lists.splice(0, 1, { ...food, gone: true })
+    const asked = () => on.server.requests.filter(({ url }) => url.endsWith(`/api/lists/${food.id}`)).length
+
+    for (const hour of [1, 2, 3]) {
+      for (const _ of [1, 2]) await on.app.grotti.tick()
+      expect(asked()).toBe(hour)
+      on.later(60 * 60 * 1000)
+    }
+    expect((await bellOf(kim.cookie)).notifications).toHaveLength(1)
+  })
+
+  it('leaves the list of a burn that has ended alone', async () => {
+    await on.given.connection(on.server.issue())
+    on.fake.addThing('Rice')
+    const [ended, today] = [on.fake.addList('Ended'), on.fake.addList('Today')]
+    const day = START.toISOString().slice(0, 10)
+    await on.given.tied(await on.given.burn({ start_date: '2026-01-01', end_date: '2026-01-02' }), ended.id)
+    await on.given.tied(await on.given.burn({ end_date: day }), today.id)
+    await on.app.grotti.tick()
+
+    const read = on.server.requests.filter(
+      ({ method, url }) => method === 'GET' && url.includes('/api/lists/'),
+    )
+    expect(read.map(({ url }) => url.split('/').at(-1))).toEqual([today.id])
+  })
 })
 
 describe('a copy of the database that is started beside the live one', () => {
-  const quieted = () => {
-    const [statement = ''] =
-      /UPDATE grotti_setting SET [^"\\]+/u.exec(readDocument('docs/deploying.md')) ?? []
-    on.db.run(sql.raw(statement))
-  }
+  const quieted = () => on.db.run(sql.raw(statementForACopy()))
 
   const opened = async (cookie: string, burn: string) => {
     await on.app.grotti.tick()
@@ -569,6 +625,16 @@ describe('disconnecting', () => {
 
     expect((await on.call(at('disconnectGrotti'), elin.cookie)).json()).toEqual({ has_ended: true })
     expect(on.server.revoked).toEqual(['refresh-1'])
+  })
+
+  it('does not reach Grotti from a copy whose tokens were emptied, and has nothing left to end', async () => {
+    const elin = await on.someone(['admin'])
+    await on.given.connection({ access_token: '', refresh_token: '', trouble: 'stopped' })
+
+    expect((await on.call(at('disconnectGrotti'), elin.cookie)).json()).toEqual({ has_ended: true })
+    expect(on.server.requests).toEqual([])
+    expect(on.server.revoked).toEqual([])
+    expect(await settingNow()).toBeUndefined()
   })
 
   it('works when Grotti does not answer, and when nothing is connected', async () => {

@@ -42,6 +42,8 @@ const tick = () =>
 
 const stops = () => handle.db.update(grottiSetting).set({ trouble: 'stopped' })
 
+const heldUp = () => new Promise<void>(() => undefined)
+
 const goes = () => handle.db.update(grottiList).set({ gone_at: NOW.toISOString() })
 
 const connectAgain = async () =>
@@ -121,6 +123,30 @@ describe('a list that is gone', () => {
     expect(told).toEqual([expect.stringContaining('for Today is gone')])
   })
 
+  it('is told of although what was told before it is still held up', async () => {
+    await given().connection({ trouble: 'stopped' })
+    await given().tied(await given().burn(), 'food')
+    await given().tied(await given().burn({ name: 'Winter burn' }), 'drinks')
+    await goes()
+    const tell = vi.fn<(one: Told) => Promise<void>>(heldUp)
+    void tellOfTrouble({ db: handle.db, now, tell })
+
+    await vi.waitFor(() => expect(tell).toHaveBeenCalledTimes(3))
+  })
+
+  it('is not told again when it is still gone after connecting again', async () => {
+    await given().connection({ trouble: 'stopped' })
+    await given().tied(await given().burn(), 'food')
+    await goes()
+    await tick()
+    expect(told).toHaveLength(2)
+
+    await connectAgain()
+    await goes()
+    await tick()
+    expect(told).toHaveLength(2)
+  })
+
   it('is told again when it has been back and goes again', async () => {
     const fake = createFakeGrotti()
     const { id } = fake.addList('Food')
@@ -131,7 +157,6 @@ describe('a list that is gone', () => {
     const waysBack = [
       () => readList({ db: handle.db, now, api: createGrottiApi(fake.ask) }, id),
       () => tieList(handle.db, burn, { id, name: 'Food' }),
-      connectAgain,
     ]
     for (const [at, comesBack] of waysBack.entries()) {
       await goes()

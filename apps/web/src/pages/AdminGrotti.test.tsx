@@ -211,7 +211,9 @@ describe('choosing the household', () => {
 
   it('says who will see what before the choice is made, where there is one to make', async () => {
     renderPage(stub(answer({ state: 'choosing', household: null, households: HOUSEHOLDS })))
-    const said = await screen.findByText(/Every member here will see the whole pantry of that household/)
+    const said = await screen.findByText(
+      /Every member here will see the whole pantry of the household you choose/,
+    )
     const choice = screen.getByRole('group', { name: 'Which household keeps the pantry?' })
 
     expect(said.textContent).toMatch(/also what the household has put there for itself/)

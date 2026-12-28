@@ -108,7 +108,8 @@ with it**, as it is shown here, and an id that stands for your account. The same
 connected. Who wants what, who is coming and what anybody cannot eat is never sent.
 
 It goes the other way as well: everyone who is a member here sees what the household has in that
-pantry and on the shopping lists that a gathering uses, with the names of who counted or added it.
+pantry and on the shopping lists that a gathering uses, with the names of who counted, asked
+for, ticked off, bought or put away what is there.
 
 # Notifications and email
 

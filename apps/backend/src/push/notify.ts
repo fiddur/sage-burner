@@ -307,7 +307,8 @@ export const notifyAdmins = async (
   const silent = new Set(except)
   const audience = rows.filter((row) => !silent.has(row.account_id))
   const one = oneBatch(told)
-  for (const row of audience) await notify(row.account_id, one)
+
+  await Promise.all(audience.map(async (row) => await notify(row.account_id, one)))
 
   return audience.length
 }

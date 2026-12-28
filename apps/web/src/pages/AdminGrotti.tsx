@@ -333,10 +333,10 @@ const Choose = ({
           }}
         >
           <p>
-            Every member here will see the whole pantry of that household: what there is and how much, in
-            which room, the notes, and who counted it. They can also count things in it and change where they
-            are. The same goes for everything on a shopping list that a burn uses, also what the household has
-            put there for itself.
+            Every member here will see the whole pantry of the household you choose: what there is and how
+            much, in which room, the notes, and who counted it. They can also count things in it and change
+            where they are. The same goes for everything on a shopping list that a burn uses, also what the
+            household has put there for itself.
           </p>
 
           <fieldset class="grotti-households">

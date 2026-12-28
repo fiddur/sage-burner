@@ -124,7 +124,7 @@ export const saveConnection = (
         tx.delete(grottiList).run()
         tx.update(pantryItem).set({ grotti_seq: 0 }).run()
       } else {
-        tx.update(grottiList).set({ sent_hash: null, gone_at: null, gone_told_at: null }).run()
+        tx.update(grottiList).set({ sent_hash: null, gone_at: null }).run()
       }
 
       tx.insert(grottiSetting)
