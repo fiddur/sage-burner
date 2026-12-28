@@ -458,7 +458,8 @@ refused and says so.
       ingredients of the sittings still point at the same things.
 - [ ] Copy a few things to another household in Grotti by hand, in rooms with other names, and connect
       to it with **Keep the rooms and amounts that Grotti has**: each of them has one room and one
-      amount, the one from Grotti, on both sides.
+      amount, the one from Grotti, on both sides. One that is called "Cumin (spiskummin)" here, and Cumin
+      with the other name Spiskummin there, is one thing afterwards.
 - [ ] Connect as somebody who only belongs to the household: the move stops and names the rooms that
       cannot be added. Nothing here has changed.
 - [ ] Make a new list for a burn. What its sittings and hearts ask for is on it in Grotti within a few

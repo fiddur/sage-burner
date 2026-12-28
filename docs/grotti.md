@@ -60,7 +60,10 @@ replaces is a count that is older than the one here.
   its spot, where the room is the same and Grotti has none; and its rooms, where Grotti has no
   room for it. A room here that nothing is in after that is not added there, and a withdrawn
   thing that was in it no longer has a room. A thing that Grotti only has the name of, or not at
-  all, is moved as it is. One that was given another name in the copy is added as a new thing.
+  all, is moved as it is. One that was given another name in the copy is added as a new thing,
+  unless its name here has the other one in parentheses: "Cumin (spiskummin)" is the thing that
+  Grotti calls Cumin and also Spiskummin. Grotti has to know every one of the names, since "Milk
+  (oat)" is not the same food as Milk.
 - **Add the rooms and amounts from here** is for two pantries that are both real. What stands
   here is added beside what Grotti has, unless the count there is newer in the same room.
 - **If the wrong answer was given**, let the move finish and disconnect. Remove the rooms in

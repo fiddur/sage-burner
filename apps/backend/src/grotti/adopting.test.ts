@@ -8,7 +8,7 @@ import { pantryItem } from '../db/schema.ts'
 import { adoptCopy } from './adopting.ts'
 import { createGrottiApi } from './api.ts'
 import { createFakeGrotti } from './fake.testing.ts'
-import { NOW, now, openKitchen } from './kitchen.testing.ts'
+import { NOW, now, openKitchen, pantryOf, thingOf } from './kitchen.testing.ts'
 import { movePantry } from './move.ts'
 
 const ADDED = '2026-03-01T08:00:00.000Z'
@@ -391,6 +391,96 @@ describe('keeping what Grotti has when the pantry was copied there by hand', () 
     await adopt()
 
     expect(kitchen.itemNow(rice).grotti_thing_id).toBe(real.id)
+  })
+
+  describe('when a name here has another name in parentheses', () => {
+    const alsoCalled = (name: string, ...others: string[]) => {
+      const thing = there(name, fake.addPlace('Spice rack', 'Kitchen').id, '', 2)
+      thing.other_names.push(...others)
+
+      return thing
+    }
+
+    const spice = (name: string) => here(name, kitchen.room('Kitchen').id, 'Rack', 2)
+
+    it.each([
+      ['Cumin (spiskummin)', 'Cumin', 'Spiskummin'],
+      ['Seville orange (pomerans) peel, pieces', 'Seville orange peel, pieces', 'Pomerans'],
+    ])('takes %s for the thing that has both names', async (name, called, other) => {
+      const thing = alsoCalled(called, other)
+      const id = spice(name)
+
+      expect(await adopt()).toBe(1)
+      await move()
+
+      expect(fake.things).toHaveLength(1)
+      expect(thing.other_names).toEqual([other])
+      expect(stockOf(called)).toEqual([['Spice rack', '', '2']])
+      expect(kitchen.itemNow(id)).toMatchObject({ name: called, grotti_thing_id: thing.id })
+    })
+
+    it('brings what is here to a thing that Grotti only has the names of', async () => {
+      fake.addThing('Cumin').other_names.push('Spiskummin')
+      const id = spice('Cumin (spiskummin)')
+
+      await adopt()
+      await move()
+
+      expect(fake.things).toHaveLength(1)
+      expect(stockOf('Cumin')).toEqual([['Kitchen', 'Rack', '2']])
+      expect(kitchen.itemNow(id).stock_amount).toBe(2)
+    })
+
+    it('makes one of it and of what has the name without them here', async () => {
+      alsoCalled('Cumin', 'Spiskummin')
+      const line = kitchen.ingredient(spice('Cumin (spiskummin)'), 1)
+      const plain = kitchen.item('Cumin', { created_at: '2026-01-01T00:00:00.000Z' })
+
+      await adopt()
+      await move()
+
+      expect(fake.things).toHaveLength(1)
+      expect(line().item_id).toBe(plain.id)
+    })
+
+    it.each([
+      ['Grotti does not know what is in them', 'Milk (oat)', ['Milk'], []],
+      ['it knows only one of them', 'Cumin (spiskummin) (ground)', ['Cumin'], ['Spiskummin']],
+      ['only what is in them is known', 'Roman spice (cumin)', ['Cumin'], ['Spiskummin']],
+      ['nothing is in them', 'Milk ()', ['Milk'], []],
+      ['two things have both names', 'Cumin (spiskummin)', ['Cumin', 'Cumin seeds'], ['Spiskummin', 'Cumin']],
+    ])('adds it as a thing of its own when %s', async (_why, name, called, others) => {
+      for (const one of called) alsoCalled(one, ...others)
+      const id = spice(name)
+
+      expect(await adopt()).toBe(0)
+      await move()
+
+      expect(fake.things.map((thing) => thing.name)).toEqual([...called, name])
+      expect(kitchen.itemNow(id).name).toBe(name)
+    })
+
+    it('leaves one that is withdrawn here, and one that is removed there, as they are', async () => {
+      const id = kitchen.item('Cumin (spiskummin)', { withdrawn_at: NOW }).id
+      alsoCalled('Cumin', 'Spiskummin')
+      await adopt()
+      expect(kitchen.itemNow(id).name).toBe('Cumin (spiskummin)')
+
+      const rice = spice('Rice (ris)')
+      const removed = thingOf({ name: 'Rice', other_names: ['Ris'], removed: true })
+      kitchen.db.transaction((tx) => adoptCopy(tx, pantryOf({ things: [removed] }), now))
+      expect(kitchen.itemNow(rice).name).toBe('Rice (ris)')
+    })
+
+    it('takes the thing that has the whole name first', async () => {
+      alsoCalled('Cumin', 'Spiskummin')
+      const whole = alsoCalled('Cumin (spiskummin)')
+      const id = spice('Cumin (spiskummin)')
+
+      await adopt()
+
+      expect(kitchen.itemNow(id).grotti_thing_id).toBe(whole.id)
+    })
   })
 
   it('leaves a thing alone that Grotti only has the name of, and one that is withdrawn here', async () => {

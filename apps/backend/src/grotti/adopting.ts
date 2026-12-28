@@ -20,6 +20,44 @@ const thingsByName = (things: readonly GrottiThing[]): ReadonlyMap<string, Grott
     ...things.map((thing) => [nameKey(thing.name), thing] as const),
   ])
 
+const PARENTHESES = /\s*\(([^()]*)\)/gu
+
+const namesWithin = (name: string): string[] => {
+  const inside = [...name.matchAll(PARENTHESES)].map(([, text = '']) => text)
+
+  return inside.length === 0 ? [] : [name.replaceAll(PARENTHESES, ''), ...inside]
+}
+
+const hasAll =
+  (names: readonly string[]) =>
+  ({ name, other_names }: GrottiThing): boolean => {
+    const known = new Set([name, ...other_names].map(nameKey))
+
+    return names.length > 0 && names.every((one) => known.has(nameKey(one)))
+  }
+
+const callAsThere = (tx: Transaction, all: readonly GrottiThing[]) => {
+  const things = all.filter(({ removed }) => !removed)
+  const items = tx.select().from(pantryItem).where(isNull(pantryItem.grotti_thing_id)).all()
+
+  for (const { id, name, withdrawn_at } of items) {
+    const [same, ...others] = things.filter(hasAll(namesWithin(name)))
+    if (withdrawn_at !== null || same === undefined || others.length > 0) continue
+    if (things.some(hasAll([name]))) continue
+
+    const taken = new Set(
+      tx
+        .select({ name: pantryItem.name })
+        .from(pantryItem)
+        .where(isNull(pantryItem.grotti_thing_id))
+        .all()
+        .map((one) => nameKey(one.name)),
+    )
+    const free = [same.name, ...same.other_names].find((one) => !taken.has(nameKey(one)))
+    if (free !== undefined) tx.update(pantryItem).set({ name: free }).where(eq(pantryItem.id, id)).run()
+  }
+}
+
 interface Match {
   item: Bringing
   thing: GrottiThing
@@ -179,6 +217,7 @@ const removeUnused = (tx: Transaction, room_ids: readonly string[]) => {
 }
 
 export const adoptCopy = (tx: Transaction, { places, things }: GrottiPantry, now: () => Date): number => {
+  callAsThere(tx, things)
   const matches = matchesIn(itemsToBring(tx, isNull(pantryItem.withdrawn_at)), things)
   const matched = [...new Set(matches.map(({ thing }) => thing))]
 
