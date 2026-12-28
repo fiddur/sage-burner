@@ -19,7 +19,11 @@ under today's heading, and make a new heading when there is none.
 - **The shopping list shows what is in the cart.** Put a thing away in a room and the pantry knows
   there is more of it. **Put everything away…** does the whole cart in one form. Change a sitting and
   the list follows, without bringing back what has been bought.
-- **Things in several rooms are counted room by room**, with who counted each.
+- **A thing that is new from Grotti says so on the Meals page and the shopping list too**, until
+  somebody has looked at what it contains, so that a missing allergy warning is not taken for an
+  answer.
+- **Things in several rooms are counted room by room**, with who counted each. A thing that changes
+  room takes its count with it.
 - **"Buying for" is saved** for everybody at the burn, instead of only on your own screen.
 - **On a phone, the shopping list says how many cannot eat a thing**, as it did on a wide screen.
 - **Organisers are told when the connection to Grotti stops**, or when the shopping list of a coming

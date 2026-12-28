@@ -60,6 +60,10 @@ replaces is a count that is older than the one here.
 
 - A thing or a room with the same name in Grotti becomes the same one, also when the name is
   one of a thing's other names there. Where both had a note or a spot, Grotti's is kept.
+- Where two things here become one, the hearts, the allergy tags and the ingredients of both
+  point at the one that is left. An amount is turned into its unit. Where it cannot be, such as
+  packets into kilos, the ingredient keeps its own unit, so neither the amount nor the allergy
+  warning is lost.
 - **Keep the rooms and amounts that Grotti has** is for a pantry that somebody has copied there
   by hand, perhaps with other rooms (`grotti/adopting.ts`). Things with the same name take the
   rooms, spots and counts they have in Grotti. Only this is taken from here for such a thing:
@@ -92,7 +96,8 @@ replaces is a count that is older than the one here.
 - Ingredients, hearts and allergy tags point at rows here and are not touched.
 - A thing that came from Grotti is marked **New from Grotti** until an admin has said its
   kind, its unit and what it contains. An allergy warning cannot be given for a thing nobody
-  has tagged, and the page must not look as if it had been.
+  has tagged, and no page may look as if it had been: the ingredients of a sitting and the shopping
+  list say so beside it too.
 - A move that was cut off goes on by itself, tried again every minute, unless the connection
   has stopped.
 - Two things here that are one in Grotti become one count there, the latest of them.
@@ -143,6 +148,9 @@ taking it out of a room, works here.
   before, and nothing is written when it cannot be.
 - A thing with several amounts that do not add up, such as 500 g and 2 packets, has to be
   counted before its spot can be written, since a count has one amount.
+- **Changing room in the form of a thing** takes its count along (`move_stock`), to the first of the
+  new rooms when it gets several. What was counted without a room goes to the first room the thing
+  gets, so that it is not counted twice.
 - **✕ on a thing in a room** says it is out there. Grotti has no way to say that a thing no
   longer belongs in a room. A thing that is out everywhere and has no spot is shown as out,
   without a room.
@@ -173,7 +181,7 @@ sent again.
   only that part, so it says "added by" until the sitting no longer needs it.
 - **Another list for a burn** starts afresh: Grotti remembers what was bought per list, so what
   was bought on the old one is asked for again.
-- Amounts are sent as they are. The pages here round them up as [food.md](./food.md) says, so
+- Amounts are sent as they are, to three decimals and never as nothing. The pages here round them up as [food.md](./food.md) says, so
   Grotti can say 1.23 kg where the page says 1.3 kg.
 - Where two burns share a list, what is wanted is said with the name of the burn.
 - When Grotti refuses the set, ⚙️ → Grotti says so beside the burn, and the log has the code.

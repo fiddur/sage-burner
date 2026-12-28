@@ -1,6 +1,7 @@
 import type { Meal, Thread } from '@sage-burner/shared'
 import type { FastifyInstance } from 'fastify'
 
+import { eq } from 'drizzle-orm'
 import { randomUUID } from 'node:crypto'
 import { afterEach, describe, expect, it } from 'vitest'
 
@@ -17,6 +18,7 @@ import {
   attendance,
   event,
   meal,
+  mealIngredient,
   mealSlot,
   pantryItem,
   pantryItemAllergy,
@@ -248,6 +250,36 @@ describe('the ingredients of a sitting', () => {
     const response = await add(server, ada.cookie, mealId, { pantry_item_id: rice, amount: 1 })
 
     expect(response.json().meal.ingredients[0].pantry.allergies).toEqual([])
+  })
+
+  it('says a pick in the unit it has kept, and what there is of it in the unit of the pantry', async () => {
+    const { server, ada, mealId } = await setUp()
+    const rice = await givenPantryItem('Rice, basmati')
+    const [line] = (await add(server, ada.cookie, mealId, { pantry_item_id: rice, amount: 3 })).json().meal
+      .ingredients
+    await db().update(mealIngredient).set({ unit: 'pkt' }).where(eq(mealIngredient.id, line.id))
+
+    const response = await send(server, 'PATCH', `/api/meal-ingredients/${line.id}`, ada.cookie, {
+      amount: 4,
+    })
+
+    expect(response.json().meal.ingredients).toMatchObject([
+      { pantry_item_id: rice, name: 'Rice, basmati', unit: 'pkt', amount: 4, pantry: { unit: 'kg' } },
+    ])
+  })
+
+  it('says whether anybody has looked at what the pick contains', async () => {
+    const { server, ada, mealId } = await setUp()
+    const [rice, lentils] = [await givenPantryItem('Rice, basmati'), await givenPantryItem('Lentils, red')]
+    await db().update(pantryItem).set({ unchecked: true }).where(eq(pantryItem.id, lentils))
+
+    await add(server, ada.cookie, mealId, { pantry_item_id: rice, amount: 1 })
+    const response = await add(server, ada.cookie, mealId, { pantry_item_id: lentils, amount: 1 })
+
+    expect(response.json().meal.ingredients).toMatchObject([
+      { name: 'Rice, basmati', pantry: { unchecked: false } },
+      { name: 'Lentils, red', pantry: { unchecked: true } },
+    ])
   })
 
   it('takes a special buy as the cook wrote it', async () => {
@@ -506,10 +538,11 @@ describe('what the table itself refuses, which no route has to be trusted for', 
     expect(insert(row(mealId, { amount: 1 }))).toThrow()
   })
 
-  it('refuses a unit on a pick, which inherits the pantry’s', async () => {
+  it('takes a unit on a pick that has kept its own, but not one of only spaces', async () => {
     const { mealId, itemId } = await ground()
 
-    expect(insert(row(mealId, { pantry_item_id: itemId, unit: 'pkt' }))).toThrow()
+    expect(insert(row(mealId, { pantry_item_id: itemId, unit: 'pkt' }))).not.toThrow()
+    expect(insert(row(mealId, { pantry_item_id: itemId, unit: ' ' }))).toThrow()
   })
 
   it('refuses a special buy with no unit, or a name or unit of only spaces', async () => {

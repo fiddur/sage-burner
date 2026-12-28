@@ -40,7 +40,7 @@ const linesLeft = (db: Database, burns: readonly string[], today: string) =>
     .select({
       id: mealIngredient.id,
       written_name: mealIngredient.name,
-      written_unit: mealIngredient.unit,
+      own_unit: mealIngredient.unit,
       amount: mealIngredient.amount,
       pantry_name: pantryItem.name,
       pantry_unit: pantryItem.unit,
@@ -109,7 +109,10 @@ export const mealSaid = ({ date, label, food_idea }: Pick<Line, 'date' | 'food_i
 
 const linked = (thing_id: string | null) => (thing_id === null ? {} : { thing_id })
 
-const rounded = (amount: number): number => Math.min(Number(amount.toFixed(3)), MOST_IN_GROTTI)
+const LEAST = 0.001
+
+const rounded = (amount: number): number =>
+  amount === 0 ? 0 : Math.min(Math.max(Number(amount.toFixed(3)), LEAST), MOST_IN_GROTTI)
 
 const needOf = (line: Line, headsOn: (date: string) => number): Need | undefined => {
   const amount =
@@ -120,7 +123,7 @@ const needOf = (line: Line, headsOn: (date: string) => number): Need | undefined
     key: `meal/${line.meal_id}/${line.id}`,
     name: cut(line.pantry_name ?? line.written_name ?? ''),
     ...linked(line.thing_id),
-    ...(amount === undefined ? {} : { amount, unit: line.pantry_unit ?? line.written_unit ?? '' }),
+    ...(amount === undefined ? {} : { amount, unit: line.own_unit ?? line.pantry_unit ?? '' }),
     label: mealSaid(line),
   }
 }

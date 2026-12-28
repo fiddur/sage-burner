@@ -15,7 +15,7 @@ CREATE TABLE `__new_meal_ingredient` (
 	CONSTRAINT `meal_ingredient_pantry_item_fk` FOREIGN KEY (`pantry_item_id`) REFERENCES `pantry_item`(`id`),
 	CONSTRAINT "meal_ingredient_picked_or_written_check" CHECK(("pantry_item_id" is null) <> ("name" is null)),
 	CONSTRAINT "meal_ingredient_written_check" CHECK("name" is null or (length(trim("name")) > 0 and length(trim(coalesce("unit", ''))) > 0)),
-	CONSTRAINT "meal_ingredient_unit_check" CHECK("pantry_item_id" is null or "unit" is null),
+	CONSTRAINT "meal_ingredient_unit_check" CHECK("unit" is null or length(trim("unit")) > 0),
 	CONSTRAINT "meal_ingredient_amount_check" CHECK("amount" is null or "amount" >= 0)
 );
 --> statement-breakpoint

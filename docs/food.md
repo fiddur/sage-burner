@@ -119,8 +119,9 @@ of its own. The need-more flag and the hearts are about the thing, wherever it i
 under `requireApproved`, beside counting rather than beside the catalogue. Somebody
 moving a bucket from the hallway to the cellar is reporting a fact about the house,
 exactly as counting is; waiting for an admin would mean the page goes stale the first
-afternoon somebody tidies. What is on the list stays admin's, so the add and the pen
-take the rooms too and an unknown room there is a 400 rather than a dropped id.
+afternoon somebody tidies. What is on the list stays admin's, so the add takes the rooms
+too and an unknown room there is a 400 rather than a dropped id. The pen writes each room
+by itself, and names the room a thing leaves for another so that its count goes along.
 
 **The walk is sorted by spot, naturally**, `bySpot` in `packages/shared/src/pantry.ts`:
 "B" before "C", "R2" before "R10", and **the boxless last** because they are the ones
@@ -284,8 +285,10 @@ arithmetic is [below](#how-much-to-buy).
 
 A line is **either** a pantry pick **or** a special buy, never both and never
 neither — a CHECK on the table says so, not only the schema. A pick carries no
-name and no unit of its own: the pantry row's are the true ones and are resolved
-at read time, which is the data-model rule the whole app runs on. A thing written
+name of its own, and normally no unit: the pantry row's are the true ones and are resolved
+at read time, which is the data-model rule the whole app runs on. The one pick with a unit is
+one whose thing [became another in Grotti](./grotti.md#moving) that is counted in a unit the
+amount cannot be turned into. A thing written
 here as `Lentils` while the pantry calls the sack `Lentils, red` would be a second
 spelling that nothing adds up, and the count somebody took in the cellar would
 buy against the wrong row.

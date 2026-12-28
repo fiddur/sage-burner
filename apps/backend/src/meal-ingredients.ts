@@ -15,12 +15,13 @@ const lines = (db: Database) =>
       meal_id: mealIngredient.meal_id,
       pantry_item_id: mealIngredient.pantry_item_id,
       written_name: mealIngredient.name,
-      written_unit: mealIngredient.unit,
+      own_unit: mealIngredient.unit,
       amount: mealIngredient.amount,
       pantry_name: pantryItem.name,
       pantry_unit: pantryItem.unit,
       stock_level: pantryItem.stock_level,
       stock_amount: pantryItem.stock_amount,
+      unchecked: pantryItem.unchecked,
     })
     .from(mealIngredient)
     .leftJoin(pantryItem, eq(pantryItem.id, mealIngredient.pantry_item_id))
@@ -35,16 +36,18 @@ const asIngredient = (
   id: row.id,
   pantry_item_id: row.pantry_item_id,
   name: row.pantry_name ?? row.written_name ?? '',
-  unit: row.pantry_unit ?? row.written_unit ?? '',
+  unit: row.own_unit ?? row.pantry_unit ?? '',
   amount: row.amount,
   pantry:
-    row.pantry_item_id === null
+    row.pantry_item_id === null || row.pantry_unit === null
       ? null
       : {
+          unit: row.pantry_unit,
           places: places.get(row.pantry_item_id) ?? [],
           stock_level: row.stock_level,
           stock_amount: row.stock_amount,
           allergies: tags.get(row.pantry_item_id) ?? [],
+          unchecked: row.unchecked === true,
         },
 })
 

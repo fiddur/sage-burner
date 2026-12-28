@@ -1241,7 +1241,7 @@ export const mealIngredient = sqliteTable(
       'meal_ingredient_written_check',
       sql`${table.name} is null or (length(trim(${table.name})) > 0 and length(trim(coalesce(${table.unit}, ''))) > 0)`,
     ),
-    check('meal_ingredient_unit_check', sql`${table.pantry_item_id} is null or ${table.unit} is null`),
+    check('meal_ingredient_unit_check', sql`${table.unit} is null or length(trim(${table.unit})) > 0`),
     check('meal_ingredient_amount_check', sql`${table.amount} is null or ${table.amount} >= 0`),
   ],
 )

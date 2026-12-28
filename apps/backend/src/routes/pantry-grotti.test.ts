@@ -335,6 +335,120 @@ describe('where a thing is', () => {
     ])
   })
 
+  it.each([
+    ['an amount', { level: 'some', amount: 5, unit: 'kg' }, { stock_level: 'some', stock_amount: 5 }],
+    ['that there is some', { level: 'some' }, { stock_level: 'some', stock_amount: null }],
+    ['that there is plenty', { level: 'plenty' }, { stock_level: 'plenty' }],
+    ['that it is out', { level: 'out' }, { stock_level: 'out' }],
+    ['that nobody has counted', { level: 'not_counted' }, { stock_level: null }],
+  ])('takes %s along to the room it gets instead', async (_what, count, held) => {
+    const { rice, cellar } = await inCellar()
+    const hallway = roomNamed('Hallway')
+    fake.count(thing(rice.id), { place_id: cellar.grotti_place_id, ...count })
+
+    const url = `/api/pantry/${rice.id}/places/${hallway.id}`
+    const answer = await send('PUT', url, { spot: '', from: cellar.id })
+
+    expect(itemIn(answer)).toMatchObject({
+      ...held,
+      places: [{ name: 'Hallway', spot: '' }],
+      counts: [{ place_id: hallway.id }],
+    })
+    fake.startsOver()
+    await send('GET', '/api/pantry')
+    expect(kitchen.itemNow(rice.id)).toMatchObject(held)
+    expect(kitchen.placesOf(rice.id)).toEqual([{ name: 'Hallway', spot: '' }])
+  })
+
+  it('takes amounts along that have no sum, beside what is in the other room', async () => {
+    const { rice, cellar } = await inCellar()
+    const hallway = roomNamed('Hallway')
+    fake.count(thing(rice.id), { place_id: hallway.grotti_place_id, amount: 2, unit: 'kg' })
+    fake.count(thing(rice.id), { place_id: cellar.grotti_place_id, amount: 1, unit: 'kg' })
+    fake.putIn(thing(rice.id), cellar.grotti_place_id, 3, 'pkt')
+
+    const url = `/api/pantry/${rice.id}/places/${hallway.id}`
+    const answer = await send('PUT', url, { spot: 'top', from: cellar.id })
+
+    expect(itemIn(answer).places).toMatchObject([{ name: 'Hallway', spot: 'top' }])
+    expect(itemIn(answer).counts).toMatchObject([
+      { place_id: hallway.id, said: '3 kg + 3 pkt', by_name: 'Kim' },
+    ])
+  })
+
+  it('is in both rooms while the count has not been moved, and moves it when asked again', async () => {
+    const { rice, cellar } = await inCellar()
+    const hallway = roomNamed('Hallway')
+    fake.count(thing(rice.id), { place_id: cellar.grotti_place_id, amount: 5, unit: 'kg' })
+    const put = () =>
+      send('PUT', `/api/pantry/${rice.id}/places/${hallway.id}`, { spot: 'top', from: cellar.id })
+
+    fake.isSilentOn('POST', /move/u)
+    expect((await put()).statusCode).toBe(503)
+    expect(kitchen.placesOf(rice.id)).toHaveLength(2)
+    expect(kitchen.itemNow(rice.id).stock_amount).toBe(5)
+
+    fake.isSilentOn('POST', /nothing/u)
+    expect(itemIn(await put())).toMatchObject({ stock_amount: 5, places: [{ name: 'Hallway', spot: 'top' }] })
+  })
+
+  it('takes nothing along from a room it is not in, or does not know', async () => {
+    const { rice, cellar } = await inCellar()
+    fake.count(thing(rice.id), { place_id: cellar.grotti_place_id, amount: 5, unit: 'kg' })
+    const [hallway, attic] = [roomNamed('Hallway'), kitchen.room('Attic')]
+    const put = (from: string) =>
+      send('PUT', `/api/pantry/${rice.id}/places/${hallway.id}`, { spot: '', from })
+
+    expect((await put(randomUUID())).statusCode).toBe(404)
+    expect(written()).toEqual([])
+    expect(itemIn(await put(attic.id)).counts).toMatchObject([
+      { place_id: cellar.id, amount: 5 },
+      { place_id: hallway.id, level: null },
+    ])
+  })
+
+  it.each([
+    ['some', 5, { stock_level: 'some', stock_amount: 5 }],
+    ['out', null, { stock_level: 'out', stock_amount: null }],
+  ] as const)(
+    'puts what was counted without a room in the first room it gets, when that is %s',
+    async (stock_level, stock_amount, held) => {
+      const rice = kitchen.item('Rice', { stock_level, stock_amount, counted_at: NOW })
+      await move()
+      const cellar = roomNamed('Cellar')
+
+      const placed = await send('PUT', `/api/pantry/${rice.id}/places/${cellar.id}`, { spot: '' })
+      expect(itemIn(placed)).toMatchObject({ ...held, places: [{ name: 'Cellar' }] })
+      expect(itemIn(placed).counts).toHaveLength(1)
+
+      const body = { level: 'some', amount: 5, place_id: cellar.id }
+      const counted = await send('PUT', `/api/pantry/${rice.id}/stock`, body)
+      expect(itemIn(counted).stock_amount).toBe(5)
+    },
+  )
+
+  it('is only counted in the room it gets when nobody has counted it without one', async () => {
+    const rice = kitchen.item('Rice')
+    await move()
+    fake.count(thing(rice.id), { level: 'not_counted' })
+    const cellar = roomNamed('Cellar')
+
+    const placed = await send('PUT', `/api/pantry/${rice.id}/places/${cellar.id}`, { spot: '' })
+
+    expect(itemIn(placed).counts).toMatchObject([{ place_id: cellar.id, level: null }])
+  })
+
+  it('leaves what was counted without a room when the thing is in a room already', async () => {
+    const { rice } = await inCellar()
+    fake.count(thing(rice.id), { amount: 2, unit: 'kg' })
+
+    const url = `/api/pantry/${rice.id}/places/${roomNamed('Hallway').id}`
+
+    const { counts } = itemIn(await send('PUT', url, { spot: '' }))
+    expect(counts).toHaveLength(3)
+    expect(counts.filter(({ level }) => level !== null)).toMatchObject([{ place_id: null, amount: 2 }])
+  })
+
   it('sends nothing when it is there already', async () => {
     const { rice, cellar } = await inCellar()
 
@@ -468,6 +582,33 @@ describe('adding a thing', () => {
 
     expect(itemIn(answer)).toMatchObject({ kind: 'spice', unit: 'g', stock_amount: 2000, unchecked: false })
   })
+
+  it('keeps a thing that was added before the connection broke, and says that its room was not', async () => {
+    await move()
+    const ask = fake.ask
+    const flaky = createGrottiApi(async (asking) =>
+      asking.path.endsWith('/stock') ? { ok: false, why: 'unreachable' } : await ask(asking),
+    )
+    const server = Fastify()
+    registerPantryRoutes(server, {
+      db: kitchen.db,
+      sessions: createSessions(SESSION),
+      now,
+      grotti: { ...linkTo(), working: async () => ({ api: flaky, household_id: 'house' }) },
+    })
+
+    const answer = await server.inject({
+      method: 'POST',
+      url: '/api/admin/pantry',
+      headers: { cookie: kim.cookie },
+      payload: { name: 'Ris', kind: 'spice', places: [{ place_id: roomNamed('Cellar').id }] },
+    })
+
+    expect(answer.statusCode).toBe(503)
+    expect(kitchen.items()).toMatchObject([{ name: 'Ris', kind: 'spice' }])
+    expect(kitchen.placesOf(kitchen.items()[0]?.id ?? '')).toEqual([])
+    await server.close()
+  })
 })
 
 describe('changing a thing', () => {
@@ -513,24 +654,21 @@ describe('changing a thing', () => {
       name: 'Rice',
       note: '',
       kind: 'spice',
-      places: [{ place_id: roomNamed('Cellar').id, spot: 'R2' }],
     })
 
     expect(itemIn(answer).kind).toBe('spice')
     expect(written()).toEqual([])
   })
 
-  it('takes it out of the rooms left out and puts it in the new ones', async () => {
+  it('takes no rooms, since each is written by itself', async () => {
     const rice = kitchen.item('Rice')
-    kitchen.put(rice.id, roomNamed('Cellar').id, 'R2')
     await move()
+    const places = [{ place_id: roomNamed('Hallway').id, spot: 'bucket' }]
 
-    const answer = await send('PATCH', `/api/admin/pantry/${rice.id}`, {
-      places: [{ place_id: roomNamed('Hallway').id, spot: 'bucket' }],
-    })
+    const answer = await send('PATCH', `/api/admin/pantry/${rice.id}`, { kind: 'spice', places })
 
-    expect(itemIn(answer).places).toMatchObject([{ name: 'Hallway', spot: 'bucket' }])
-    expect(written()).toMatchObject([{ body: { level: 'out' } }, { body: { level: 'not_counted' } }])
+    expect(answer.statusCode).toBe(400)
+    expect(kitchen.itemNow(rice.id).kind).toBe('staple')
   })
 
   it('may be saved under its own name when Grotti has two with the same', async () => {
@@ -545,34 +683,6 @@ describe('changing a thing', () => {
     expect((await change('Rice')).statusCode).toBe(200)
     kitchen.item('Oats', { grotti_thing_id: 'oats' })
     expect((await change('oats')).statusCode).toBe(409)
-  })
-
-  it('keeps what was sent before the connection broke, and says that the rest was not', async () => {
-    const rice = kitchen.item('Rice')
-    await move()
-    const ask = fake.ask
-    const flaky = createGrottiApi(async (asking) =>
-      asking.path.endsWith('/stock') ? { ok: false, why: 'unreachable' } : await ask(asking),
-    )
-    const server = Fastify()
-    registerPantryRoutes(server, {
-      db: kitchen.db,
-      sessions: createSessions(SESSION),
-      now,
-      grotti: { ...linkTo(), working: async () => ({ api: flaky, household_id: 'house' }) },
-    })
-
-    const answer = await server.inject({
-      method: 'PATCH',
-      url: `/api/admin/pantry/${rice.id}`,
-      headers: { cookie: kim.cookie },
-      payload: { name: 'Ris', kind: 'spice', places: [{ place_id: roomNamed('Cellar').id }] },
-    })
-
-    expect(answer.statusCode).toBe(503)
-    expect(kitchen.itemNow(rice.id)).toMatchObject({ name: 'Ris', kind: 'staple' })
-    expect(kitchen.placesOf(rice.id)).toEqual([])
-    await server.close()
   })
 })
 

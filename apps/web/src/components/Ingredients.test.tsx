@@ -45,6 +45,8 @@ const line = (over: Partial<MealIngredient> = {}): MealIngredient => ({
   unit: 'kg',
   amount: 1.2,
   pantry: {
+    unchecked: false,
+    unit: 'kg',
     places: [{ place_id: 'pl-2', name: 'Hallway', spot: 'bucket' }],
     stock_level: 'plenty',
     stock_amount: null,
@@ -144,6 +146,20 @@ describe('the lines of a sitting', () => {
 
     expect(screen.getByText('special buy')).toBeTruthy()
     expect(screen.queryByText(/have/)).toBeNull()
+  })
+
+  it('says what there is in the unit of the pantry, beside an amount in another', () => {
+    const { pantry } = line()
+    show({
+      meal: aMeal({
+        ingredients: [
+          line({ unit: 'pkt', pantry: pantry && { ...pantry, stock_level: 'some', stock_amount: 2 } }),
+        ],
+      }),
+    })
+
+    expect(screen.getByText('Hallway bucket · have about 2 kg')).toBeTruthy()
+    expect(screen.getByText('pkt')).toBeTruthy()
   })
 
   it('says “to taste” where no amount was written', () => {
@@ -360,6 +376,8 @@ const cashew = (over: Partial<MealIngredient> = {}) =>
     unit: 'g',
     amount: 200,
     pantry: {
+      unchecked: false,
+      unit: 'kg',
       places: [{ place_id: 'pl-2', name: 'Hallway', spot: 'bucket' }],
       stock_level: null,
       stock_amount: null,
@@ -511,6 +529,20 @@ describe('while nobody can count the pantry', () => {
     expect(screen.queryByText(/have plenty/)).toBeNull()
   })
 
+  it('says that nobody has looked at what it contains, where it is used and where it is chosen', () => {
+    const { pantry } = line()
+    show({
+      meal: aMeal({ ingredients: [line({ pantry: pantry && { ...pantry, unchecked: true } })] }),
+      pantry: [item({ unchecked: true })],
+    })
+    const said = 'New from Grotti: allergies are not checked'
+    expect(screen.getAllByText(said)).toHaveLength(1)
+
+    fireEvent.input(screen.getByLabelText('Add an ingredient to Dinner'), { target: { value: 'lemon' } })
+
+    expect(screen.getByRole('button', { name: /^Lemon pcs.*not checked/ })).toBeTruthy()
+  })
+
   it('goes on warning about who cannot eat it', () => {
     show(
       {
@@ -518,6 +550,8 @@ describe('while nobody can count the pantry', () => {
           ingredients: [
             line({
               pantry: {
+                unchecked: false,
+                unit: 'kg',
                 places: [],
                 stock_level: null,
                 stock_amount: null,

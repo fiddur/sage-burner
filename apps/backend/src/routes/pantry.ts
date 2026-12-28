@@ -147,20 +147,6 @@ const isTakenByAnother = async (
 ): Promise<boolean> =>
   wanted !== undefined && nameKey(wanted) !== nameKey(name) && (await nameTaken(db, wanted, id))
 
-const knownParts = async (
-  db: Database,
-  { allergy_item_ids, places }: Pick<PantryUpdate, 'allergy_item_ids' | 'places'>,
-) => {
-  const tags = await knownTags(db, allergy_item_ids ?? [])
-  const placements = await knownPlacements(db, places ?? [])
-  if (tags === undefined || placements === undefined) return undefined
-
-  return {
-    tags: allergy_item_ids === undefined ? undefined : tags,
-    placements: places === undefined ? undefined : placements,
-  }
-}
-
 export const registerPantryRoutes = (app: FastifyInstance, { db, sessions, now, grotti }: PantryDeps) => {
   const { requireApproved } = createGuards({ db, sessions })
 
@@ -358,13 +344,18 @@ export const registerPantryRoutes = (app: FastifyInstance, { db, sessions, now, 
       const { id, placeId } = request.params
       if ((await liveItem(db, id)) === undefined) return sendError(reply, 404)
 
-      const placement = { place_id: placeId, spot: body.spot }
-      if ((await knownPlacements(db, [placement])) === undefined) return sendError(reply, 404)
+      const { spot, from } = body
+      const rooms = [placeId, ...(from === undefined ? [] : [from])]
+      const known = await knownPlacements(
+        db,
+        rooms.map((place_id) => ({ place_id, spot })),
+      )
+      if (known === undefined) return sendError(reply, 404)
 
       const writing = await writingFor(request, reply)
       if (writing === undefined) return reply
 
-      return await answerWritten(reply, await putSpotInGrotti(writing, id, placement))
+      return await answerWritten(reply, await putSpotInGrotti(writing, id, { place_id: placeId, spot, from }))
     },
   )
 
@@ -431,11 +422,11 @@ export const registerPantryRoutes = (app: FastifyInstance, { db, sessions, now, 
     const body = bodyOf(pantryUpdateSchema, request)
     if (body === undefined || isEmptyPatch(body)) return sendError(reply, 400)
 
-    const { allergy_item_ids, places, ...fields } = body
-    const parts = await knownParts(db, { allergy_item_ids, places })
-    if (parts === undefined) return sendError(reply, 400)
+    const { allergy_item_ids, ...fields } = body
+    const known = await knownTags(db, allergy_item_ids ?? [])
+    if (known === undefined) return sendError(reply, 400)
 
-    const { tags, placements } = parts
+    const tags = allergy_item_ids === undefined ? undefined : known
     const existing = await oneItem(db, request.params.id)
     if (existing === undefined) return sendError(reply, 404)
 
@@ -444,7 +435,7 @@ export const registerPantryRoutes = (app: FastifyInstance, { db, sessions, now, 
     const writing = await writingFor(request, reply)
     if (writing === undefined) return reply
 
-    const written = await updateInGrotti(writing, existing.id, { ...fields, places: placements })
+    const written = await updateInGrotti(writing, existing.id, fields)
     if (written.ok) await keepHere(written.item_id, fields, tags)
 
     return await answerWritten(reply, written)

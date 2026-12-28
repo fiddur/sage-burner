@@ -47,6 +47,15 @@ describe('what the meals of a burn need', () => {
     ])
   })
 
+  it('asks for a thing in the unit of the line, where that has kept its own', async () => {
+    const burn = await given().burn()
+    await given().tied(burn, LIST, 2)
+    const rice = await given().thing('Rice', { grotti_thing_id: 'thing-1' })
+    await given().line(await given().sitting(burn), { pantry_item_id: rice, unit: 'pkt', amount: 3 })
+
+    expect(await needs()).toMatchObject([{ name: 'Rice', thing_id: 'thing-1', amount: 6, unit: 'pkt' }])
+  })
+
   it('takes what was only written as it is written', async () => {
     const burn = await given().burn()
     await given().tied(burn, LIST, 3)
@@ -118,6 +127,14 @@ describe('what the meals of a burn need', () => {
     await given().line(await given().sitting(burn, { serves: 3 }))
 
     expect(await amounts()).toEqual([0.333])
+  })
+
+  it('asks for a very little of what is needed in less than that', async () => {
+    const burn = await given().burn()
+    await given().tied(burn, LIST, 10)
+    await given().line(await given().sitting(burn, { serves: 40 }), { amount: 0.001 })
+
+    expect(await amounts()).toEqual([0.001])
   })
 
   it('leaves out a meal that has been, and keeps the one today', async () => {

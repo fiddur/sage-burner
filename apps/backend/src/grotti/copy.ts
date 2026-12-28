@@ -48,15 +48,12 @@ const freeName = (tx: Transaction, name: string, except: string, tries = 1): str
 const moveIngredients = (tx: Transaction, from: Item, into: Item) => {
   const lines = tx.select().from(mealIngredient).where(eq(mealIngredient.pantry_item_id, from.id)).all()
 
-  for (const { id, amount } of lines) {
-    const there = amount === null ? null : converted({ amount, unit: from.unit }, into.unit)
+  for (const { id, amount, unit: own_unit } of lines) {
+    const unit = own_unit ?? from.unit
+    const there = amount === null ? null : converted({ amount, unit }, into.unit)
 
     tx.update(mealIngredient)
-      .set(
-        there === undefined
-          ? { pantry_item_id: null, name: from.name, unit: from.unit }
-          : { pantry_item_id: into.id, amount: there },
-      )
+      .set({ pantry_item_id: into.id, ...(there === undefined ? { unit } : { amount: there, unit: null }) })
       .where(eq(mealIngredient.id, id))
       .run()
   }
@@ -181,8 +178,7 @@ const newItem = (tx: Transaction, thing: GrottiThing, now: () => Date): Item => 
     .get()
 }
 
-export const saysItIsNotThere = ({ level, spot }: GrottiStock): boolean =>
-  level === 'out' && spot.trim() === ''
+const saysItIsNotThere = ({ level, spot }: GrottiStock): boolean => level === 'out' && spot.trim() === ''
 
 const listedIn = (tx: Transaction, items: readonly Item[]): ReadonlySet<string> =>
   new Set(

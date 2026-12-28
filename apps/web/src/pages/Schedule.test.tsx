@@ -1567,6 +1567,8 @@ describe('the ingredients of a sitting, in the panel', () => {
             unit: 'kg',
             amount: 1.2,
             pantry: {
+              unchecked: false,
+              unit: 'kg',
               places: [{ place_id: 'pl-2', name: 'Hallway', spot: 'bucket' }],
               stock_level: null,
               stock_amount: null,

@@ -359,8 +359,22 @@ describe('two items that are one thing', () => {
     expect(kitchen.itemNow(into.id).withdrawn_at).toBeNull()
   })
 
-  it('writes a meal’s line out when its amount cannot be said in the other unit', () => {
-    expect(merged('pkt', 'kg', 3).line()).toEqual({ item_id: null, name: 'Ris', unit: 'pkt', amount: 3 })
+  it('keeps the unit of a meal’s line when its amount cannot be said in the other unit', () => {
+    const { into, line } = merged('pkt', 'kg', 3)
+
+    expect(line()).toEqual({ item_id: into.id, name: null, unit: 'pkt', amount: 3 })
+  })
+
+  it('goes on from the unit that a line kept the last time', () => {
+    const { line } = merged('pkt', 'kg', 3)
+
+    const pieces = kitchen.item('Pieces', { unit: 'pcs', grotti_thing_id: 'thing-2' })
+    apply(thingOf({ id: 'thing-2', name: 'Pieces', also_ids: ['thing-1'] }))
+    expect(line()).toEqual({ item_id: pieces.id, name: null, unit: 'pkt', amount: 3 })
+
+    const packets = kitchen.item('Packets', { unit: 'pkt', grotti_thing_id: 'thing-3' })
+    apply(thingOf({ id: 'thing-3', name: 'Packets', also_ids: ['thing-2'] }))
+    expect(line()).toEqual({ item_id: packets.id, name: null, unit: null, amount: 3 })
   })
 
   it('moves a line without an amount whatever the units', () => {
