@@ -154,12 +154,21 @@ interface PantryChanges {
 const hasSameTags = (tags: readonly { id: string }[], ids: readonly string[]): boolean =>
   tags.length === ids.length && tags.every(({ id }) => ids.includes(id))
 
-const movesIn = (start: PantryItem['places'], places: readonly Placing[]): Omit<PantryChanges, 'fields'> => {
+const isCountedIn = (counts: PantryItem['counts'], wanted: string): boolean =>
+  counts.some(({ place_id, level }) => place_id === wanted && level !== null)
+
+const movesIn = (
+  { counts, places: start }: Pick<PantryItem, 'counts' | 'places'>,
+  places: readonly Placing[],
+): Omit<PantryChanges, 'fields'> => {
   const put = places.filter(({ place_id, spot }) => spotIn(start, place_id) !== spot)
   const out = start
     .map(({ place_id }) => place_id)
     .filter((id) => !places.some(({ place_id }) => place_id === id))
-  const instead = put.find(({ place_id }) => spotIn(start, place_id) === undefined)
+  const uncounted = out.some((id) => isCountedIn(counts, id))
+    ? places.find(({ place_id }) => !isCountedIn(counts, place_id))
+    : undefined
+  const instead = put.find(({ place_id }) => spotIn(start, place_id) === undefined) ?? uncounted
   if (instead === undefined || out.length === 0) return { put, out }
 
   return {
@@ -169,7 +178,10 @@ const movesIn = (start: PantryItem['places'], places: readonly Placing[]): Omit<
 }
 
 export const changesIn = (
-  start: Pick<PantryItem, 'allergies' | 'kind' | 'name' | 'note' | 'places' | 'unchecked' | 'unit'>,
+  start: Pick<
+    PantryItem,
+    'allergies' | 'counts' | 'kind' | 'name' | 'note' | 'places' | 'unchecked' | 'unit'
+  >,
   { allergy_item_ids, kind, name, note, places, unit }: PantryEdit,
 ): PantryChanges => ({
   fields: {
@@ -179,7 +191,7 @@ export const changesIn = (
     ...(unit === start.unit && !start.unchecked ? {} : { unit }),
     ...(hasSameTags(start.allergies, allergy_item_ids) && !start.unchecked ? {} : { allergy_item_ids }),
   },
-  ...movesIn(start.places, places),
+  ...movesIn(start, places),
 })
 
 const BLANK: PantryDraft = { kind: 'staple', name: '', unit: 'pcs', note: '', places: [] }

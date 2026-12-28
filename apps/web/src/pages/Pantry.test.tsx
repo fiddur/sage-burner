@@ -865,6 +865,35 @@ describe('taking inventory one room at a time', () => {
     })
   })
 
+  it.each([
+    ['takes a count along to a room it stays in that nobody has counted', ['some', 'out', null], true],
+    ['leaves a count behind when every room it stays in has one', ['some', 'plenty', 'out'], false],
+    ['only leaves a room that nobody has counted', [null, 'out', null], false],
+  ] as const)('%s', (_does, levels, takesAlong) => {
+    const rooms = ['pl-1', 'pl-2', 'pl-3']
+    const start = thing({
+      places: rooms.map((place_id) => ({ place_id, name: place_id, spot: 'A' })),
+      counts: levels.map((level, at) => ({
+        place_id: rooms[at] ?? null,
+        level,
+        amount: null,
+        said: '',
+        by_name: null,
+        at: null,
+      })),
+    })
+    const places = [
+      { place_id: 'pl-2', spot: 'A' },
+      { place_id: 'pl-3', spot: 'A' },
+    ]
+
+    expect(changesIn(start, { ...start, places, allergy_item_ids: [] })).toEqual({
+      fields: {},
+      put: takesAlong ? [{ place_id: 'pl-3', spot: 'A', from: 'pl-1' }] : [],
+      out: takesAlong ? [] : ['pl-1'],
+    })
+  })
+
   it('moves a thing when it gets another room for the ones it leaves', async () => {
     const putPantrySpot = vi.fn<PantryApi['putPantrySpot']>(() => Promise.resolve({ item: thing() }))
     renderPage(stub({ putPantrySpot }), ADMIN)
