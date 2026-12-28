@@ -178,16 +178,35 @@ describe('choosing the household', () => {
       stub(answer({ state: 'choosing', household: null, households: HOUSEHOLDS }), { chooseGrottiHousehold }),
     )
 
-    expect(
-      await screen.findByText(/Things with the same name become one\. Nothing is removed here/),
-    ).toBeTruthy()
+    expect(await screen.findByText(/Things with the same name become one/)).toBeTruthy()
     const move = screen.getByRole('button', { name: 'Move the pantry there' })
     expect(move).toHaveProperty('disabled', true)
 
     fireEvent.click(screen.getByRole('radio', { name: 'Lillstugan' }))
+    expect(move).toHaveProperty('disabled', true)
+    fireEvent.click(screen.getByRole('radio', { name: /Add the rooms and amounts from here/ }))
     fireEvent.click(move)
 
-    await waitFor(() => expect(chooseGrottiHousehold).toHaveBeenCalledWith({ household_id: 'h-2' }))
+    await waitFor(() =>
+      expect(chooseGrottiHousehold).toHaveBeenCalledWith({ household_id: 'h-2', on_both: 'add_ours' }),
+    )
+  })
+
+  it('has chosen the only one, and asks whether the pantry has been copied there', async () => {
+    const chooseGrottiHousehold = vi.fn<AdminGrottiApi['chooseGrottiHousehold']>(() => Promise.resolve())
+    renderPage(
+      stub(answer({ state: 'choosing', household: null, households: HOUSEHOLDS.slice(0, 1) }), {
+        chooseGrottiHousehold,
+      }),
+    )
+
+    expect(await screen.findByRole('radio', { name: 'Ekbacken' })).toHaveProperty('checked', true)
+    fireEvent.click(screen.getByRole('radio', { name: /Choose this if the pantry has been copied/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Move the pantry there' }))
+
+    await waitFor(() =>
+      expect(chooseGrottiHousehold).toHaveBeenCalledWith({ household_id: 'h-1', on_both: 'keep_theirs' }),
+    )
   })
 
   it('tells being in no household apart from not reaching Grotti', async () => {

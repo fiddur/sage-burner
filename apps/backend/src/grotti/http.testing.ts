@@ -62,6 +62,8 @@ export const createFakeGrottiHttp = (fake: FakeGrotti = createFakeGrotti()) => {
     return { status: 200, body: {} }
   }
 
+  let silent_at: string | undefined
+
   const http: GrottiHttp = async (request) => {
     requests.push(request)
     if (down) return undefined
@@ -73,6 +75,8 @@ export const createFakeGrottiHttp = (fake: FakeGrotti = createFakeGrotti()) => {
     if (outdated || request.headers.authorization !== `Bearer access-${issued}`) {
       return failing(401, 'not_signed_in')
     }
+
+    if (pathname === silent_at) return await new Promise<undefined>(() => undefined)
 
     const body: unknown = request.body === undefined ? undefined : JSON.parse(request.body)
     const answer = await fake.ask({ method: request.method, path: `${pathname}${search}`, body })
@@ -110,6 +114,9 @@ export const createFakeGrottiHttp = (fake: FakeGrotti = createFakeGrotti()) => {
     },
     forgetsApps: () => {
       has_forgotten = true
+    },
+    neverAnswers: (path: string) => {
+      silent_at = path
     },
     goesDown: (is_down: boolean) => {
       down = is_down

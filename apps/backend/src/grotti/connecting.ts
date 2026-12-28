@@ -98,15 +98,14 @@ export const saveConnection = (
   made: Connected,
 ): void => {
   const kept = keptFrom(before, made)
-  const only = made.households.length === 1 ? made.households[0] : undefined
 
   const row = {
     address: made.address,
     client_id: made.client_id,
     connection_id: randomUUID(),
     ...made.tokens,
-    household_id: only?.id ?? null,
-    household_name: only?.name ?? null,
+    household_id: null,
+    household_name: null,
     moved_at: null,
     highest_seen: 0,
     ...kept,

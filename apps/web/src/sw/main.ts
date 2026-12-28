@@ -119,7 +119,11 @@ const navigation = async (event: SwFetchEvent) => {
 }
 
 self.addEventListener('fetch', (event) => {
-  if (isSigningOut(event.request, self.location.origin)) event.waitUntil(reads.signOut())
+  if (isSigningOut(event.request, self.location.origin)) {
+    event.waitUntil(reads.signOut())
+    event.respondWith(fetch(event.request).finally(() => event.waitUntil(reads.signOut())))
+    return
+  }
 
   const plan = planFor(event.request, self.location.origin)
   if (plan === 'skip') return

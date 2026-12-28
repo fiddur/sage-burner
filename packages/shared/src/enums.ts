@@ -779,6 +779,9 @@ export const stockLevelLabel = {
 export const grottiStates = ['choosing', 'moving', 'working'] as const
 export type GrottiState = (typeof grottiStates)[number]
 
+export const grottiMerges = ['keep_theirs', 'add_ours'] as const
+export type GrottiMerge = (typeof grottiMerges)[number]
+
 export const grottiTroubles = ['stopped', 'unreachable'] as const
 export type GrottiTrouble = (typeof grottiTroubles)[number]
 

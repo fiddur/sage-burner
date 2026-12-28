@@ -6,7 +6,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { WithGrotti } from './grotti.testing.ts'
 
-import { eventShopping, grottiList, grottiSetting, grottiState, pantryItem } from '../db/schema.ts'
+import {
+  eventShopping,
+  grottiList,
+  grottiSetting,
+  grottiState,
+  pantryItem,
+  pantryItemPlace,
+  pantryPlace,
+} from '../db/schema.ts'
 import { GROTTI_STATE_TTL_SECONDS } from '../grotti/connecting.ts'
 import { createFakeGrotti } from '../grotti/fake.testing.ts'
 import { createFakeGrottiHttp, GROTTI_ADDRESS } from '../grotti/http.testing.ts'
@@ -68,10 +76,13 @@ const current = async (cookie: string) => (await on.call(at('getGrotti'), cookie
 const untilWorking = (cookie: string) =>
   vi.waitFor(async () => expect((await current(cookie)).connection?.state).toBe('working'), 5000)
 
+const choose = (cookie: string, household_id = 'house', on_both = 'add_ours') =>
+  on.call(at('chooseGrottiHousehold'), cookie, { household_id, on_both })
+
 const settingNow = () => grottiSettingFor(on.db)
 
 describe('connecting Grotti', () => {
-  it('goes to Grotti and back, and moves the pantry when there is one household', async () => {
+  it('goes to Grotti and back, and moves the pantry once the organiser has said where to', async () => {
     const elin = await on.someone(['admin'], 'Elin')
 
     const started = await connecting(elin.cookie)
@@ -93,6 +104,8 @@ describe('connecting Grotti', () => {
     expect(back.headers.location).toBe('/admin/grotti?grotti=connected')
     expect(String(back.headers['set-cookie'])).toMatch(/sage_grotti=;.*Max-Age=0/u)
 
+    expect((await current(elin.cookie)).connection?.state).toBe('choosing')
+    expect((await choose(elin.cookie)).statusCode).toBe(200)
     await untilWorking(elin.cookie)
     expect((await current(elin.cookie)).connection).toMatchObject({
       address: GROTTI_ADDRESS,
@@ -159,6 +172,14 @@ describe('connecting Grotti', () => {
     expect(on.server.requests.filter(({ body }) => body?.includes('authorization_code'))).toEqual([])
   })
 
+  it('says so when Grotti, where it is known already, does not answer', async () => {
+    const elin = await on.someone(['admin'])
+    await setOff(elin.cookie)
+    on.server.goesDown(true)
+
+    expect((await connecting(elin.cookie)).statusCode).toBe(503)
+  })
+
   it('says when the person said no', async () => {
     const elin = await on.someone(['admin'])
     const { nonce, query } = await setOff(elin.cookie)
@@ -199,6 +220,7 @@ describe('connecting Grotti', () => {
     const elin = await on.someone(['admin'])
     const { nonce, query } = await setOff(elin.cookie)
     const back = await finishing(query, elin.cookie, nonce)
+    await choose(elin.cookie)
     await untilWorking(elin.cookie)
     const shown = [
       back.body,
@@ -219,6 +241,7 @@ describe('connecting again', () => {
   const connected = async () => {
     const elin = await on.someone(['admin'])
     await connect(elin.cookie)
+    await choose(elin.cookie)
     await untilWorking(elin.cookie)
 
     return elin
@@ -284,6 +307,7 @@ describe('connecting again', () => {
     await on.db.update(grottiSetting).set({ household_id: 'sold' })
 
     await connect(elin.cookie)
+    await choose(elin.cookie)
     await untilWorking(elin.cookie)
 
     expect(await settingNow()).toMatchObject({ household_id: 'house' })
@@ -306,9 +330,6 @@ describe('choosing the household and moving there', () => {
     return elin
   }
 
-  const choose = (cookie: string, household_id: string) =>
-    on.call(at('chooseGrottiHousehold'), cookie, { household_id })
-
   it('offers the households of the person, and moves to the one that is chosen', async () => {
     const elin = await choosing()
     expect((await current(elin.cookie)).connection).toMatchObject({
@@ -328,12 +349,53 @@ describe('choosing the household and moving there', () => {
     expect((await on.call(at('moveToGrotti'), elin.cookie)).statusCode).toBe(409)
   })
 
+  it('keeps what Grotti has when the pantry was copied there, and needs to be told', async () => {
+    const elin = await choosing()
+    const boxes = on.fake.addPlace('Boxes', 'Cellar')
+    on.fake.count(on.fake.addThing('Rice'), { place_id: boxes.id, level: 'some', amount: 5, unit: 'kg' })
+    const [room] = await on.db
+      .insert(pantryPlace)
+      .values({ id: 'cellar', order: 90, name: 'Dry cellar' })
+      .returning()
+    const id = await on.given.thing('Rice', {
+      stock_level: 'some',
+      stock_amount: 5,
+      counted_at: '2026-01-01T08:00:00.000Z',
+    })
+    await on.db.insert(pantryItemPlace).values({ item_id: id, place_id: room?.id ?? '', spot: 'A' })
+    const unsaid = await on.call(at('chooseGrottiHousehold'), elin.cookie, { household_id: 'house' })
+    expect(unsaid.statusCode).toBe(400)
+
+    expect((await choose(elin.cookie, 'house', 'keep_theirs')).statusCode).toBe(200)
+    await untilWorking(elin.cookie)
+
+    expect((await on.db.select().from(pantryItem).where(eq(pantryItem.id, id)))[0]?.stock_amount).toBe(5)
+    expect(on.fake.places.map(({ name }) => name)).not.toContain('Dry cellar')
+  })
+
   it('offers none when Grotti does not answer', async () => {
     const elin = await choosing()
     on.server.goesDown(true)
 
     expect((await current(elin.cookie)).connection).toMatchObject({ households: [], trouble: 'unreachable' })
     expect((await choose(elin.cookie, 'house')).statusCode).toBe(503)
+  })
+
+  it('says that Grotti cannot be reached when its lists took too long, instead of showing none', async () => {
+    const elin = await on.someone(['admin'])
+    await on.given.connection(on.server.issue())
+    expect((await current(elin.cookie)).connection?.trouble).toBeNull()
+    on.server.neverAnswers('/api/lists')
+
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout'],
+      shouldAdvanceTime: true,
+      advanceTimeDelta: 500,
+    })
+    const slow = await current(elin.cookie)
+    vi.useRealTimers()
+
+    expect(slow).toMatchObject({ connection: { trouble: 'unreachable' }, lists: [] })
   })
 
   it('goes on with a move that a restart broke off', async () => {

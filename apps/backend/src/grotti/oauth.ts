@@ -57,10 +57,10 @@ export const registerApp = async (
     : { ok: false, why: 'unreachable' }
 }
 
-export const isAppStillKnown = async (
+export const hasForgottenApp = async (
   http: GrottiHttp,
   { address, client_id }: { address: string; client_id: string },
-): Promise<boolean> => {
+): Promise<Answer<boolean>> => {
   const reply = await http({
     method: 'POST',
     url: `${address}/oauth/token`,
@@ -73,7 +73,9 @@ export const isAppStillKnown = async (
   })
   const refused = refusalAnswer.safeParse(reply?.body)
 
-  return refused.success && refused.data.error === 'invalid_grant'
+  return refused.success
+    ? { ok: true, value: refused.data.error === 'invalid_client' }
+    : { ok: false, why: 'unreachable' }
 }
 
 export const authorizeUrl = (

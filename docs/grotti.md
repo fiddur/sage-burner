@@ -18,8 +18,9 @@ ticks are Grotti's. [food.md](./food.md) says how each of them works on the page
 3. Grotti asks what this app may do. It needs the lists, the pantry and acting for people
    without an account. Either share every list, or the ones a burn is to use; a list made
    from here is shared by itself.
-4. Where there is more than one household, choose which one keeps the pantry. The move
-   starts, and the page says how far it has come.
+4. Choose which household keeps the pantry, and say what happens to a thing that is in both
+   pantries. **If the pantry has been copied to Grotti already, choose to keep the rooms and
+   amounts that Grotti has.** Then the move starts, and the page says how far it has come.
 5. Choose a shopping list for each burn, or make a new one. Two burns can share a list.
 
 **Nobody else needs an account in Grotti.** What a member counts, ticks or clears is sent
@@ -51,10 +52,16 @@ replaces is a count that is older than the one here.
 
 - A thing or a room with the same name in Grotti becomes the same one, also when the name is
   one of a thing's other names there. Where both had a note or a spot, Grotti's is kept.
-- **Where somebody has copied the pantry to Grotti by hand already**, nothing is counted twice:
-  the later count stands in a room of the same name, and an amount that is in another room
-  there, or in none, with the same figure and a later date is taken for the same one. A thing
-  that was given another name there is added as a new one.
+- **Keep the rooms and amounts that Grotti has** is for a pantry that somebody has copied there
+  by hand, perhaps with other rooms. Things with the same name take the rooms, spots and counts
+  they have in Grotti (`grotti/adopting.ts`), and a room here that is left empty is not added
+  there. A count here is still sent when Grotti has none for the thing, or has a single, older
+  one. A thing that Grotti only has the name of, or not at all, is moved as it is. One that was
+  given another name in the copy is added as a new thing.
+- **Add the rooms and amounts from here** is for two pantries that are both real. What stands
+  here is added beside what Grotti has, unless the count there is newer in the same room.
+- A count that is older than somebody having said “not counted” in Grotti is dated just after
+  that, since Grotti would otherwise leave it out.
 - A count keeps who made it and when. It is only sent where it is newer than everything
   Grotti knows about that thing in that room: a count, something put in, something used up. So
   connecting again never adds an amount to itself. A count that was made for a thing in several

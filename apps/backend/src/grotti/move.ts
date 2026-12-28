@@ -141,6 +141,11 @@ const moveItems = async (
     for (const { item, thing } of answer.added) {
       if (thing === undefined) return failed(`Grotti did not say what became of ${item.name}.`)
 
+      if (item.counts.length === 0 && thing.note === '' && item.note !== '') {
+        const noted = await at.api.updateThing(thing.id, { note: item.note })
+        if (!noted.ok) return failedAt(noted, `writing the note of ${item.name}`)
+      }
+
       const brought = await bringStock(at, item, thing)
       if (!brought.ok) return failedAt(brought, `counting ${item.name}`)
 

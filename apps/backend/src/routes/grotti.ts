@@ -27,6 +27,7 @@ import type { GrottiSetting } from '../grotti/setting.ts'
 
 import { viewerFor } from '../auth/viewer.ts'
 import { account, event, eventShopping, grottiList, grottiSetting, INSTALLATION_ID } from '../db/schema.ts'
+import { adoptCopy } from '../grotti/adopting.ts'
 import { createGrottiApi } from '../grotti/api.ts'
 import { askWith } from '../grotti/ask.ts'
 import {
@@ -40,7 +41,7 @@ import {
   tieList,
 } from '../grotti/connecting.ts'
 import { grottiAddressOf } from '../grotti/http.ts'
-import { authorizeUrl, exchangeCode, isAppStillKnown, registerApp, revoke } from '../grotti/oauth.ts'
+import { authorizeUrl, exchangeCode, hasForgottenApp, registerApp, revoke } from '../grotti/oauth.ts'
 import { sendRefusal } from '../grotti/refusal.ts'
 import { LIST_WAIT_MS, TROUBLED_WAIT_MS, within } from '../grotti/service.ts'
 import { grottiSettingFor, hasNeededRights, keepsPantry, troubleOf } from '../grotti/setting.ts'
@@ -172,8 +173,10 @@ export const registerGrottiRoutes = (
 
   const appFor = async (address: string, redirect_uri: string): Promise<Answer<string>> => {
     const before = await appAt(db, address)
-    if (before?.redirect_uri === redirect_uri && (await isAppStillKnown(http, before))) {
-      return { ok: true, value: before.client_id }
+    if (before?.redirect_uri === redirect_uri) {
+      const forgotten = await hasForgottenApp(http, before)
+      if (!forgotten.ok) return forgotten
+      if (!forgotten.value) return { ok: true, value: before.client_id }
     }
 
     const registered = await registerApp(http, address, redirect_uri)
@@ -286,7 +289,7 @@ export const registerGrottiRoutes = (
     if (body === undefined) return sendError(reply, 400)
 
     const setting = await grottiSettingFor(db)
-    if (setting === undefined || keepsPantry(setting) || grotti.moving().running) return conflict(reply)
+    if (setting === undefined || setting.household_id !== null) return conflict(reply)
 
     const households = await api.households()
     if (!households.ok) return sendRefusal(reply, households)
@@ -294,17 +297,27 @@ export const registerGrottiRoutes = (
     const chosen = households.value.find(({ id }) => id === body.household_id)
     if (chosen === undefined) return sendError(reply, 400)
 
-    await db
-      .update(grottiSetting)
-      .set({ household_id: chosen.id, household_name: chosen.name })
-      .where(
-        and(
-          eq(grottiSetting.id, INSTALLATION_ID),
-          eq(grottiSetting.connection_id, setting.connection_id),
-          isNull(grottiSetting.moved_at),
-        ),
-      )
-    if (!(await grotti.startMove())) return conflict(reply)
+    const there = body.on_both === 'keep_theirs' ? await api.pantry(chosen.id) : undefined
+    if (there?.ok === false) return sendRefusal(reply, there)
+
+    const isChosen = db.transaction((tx) => {
+      const [saved] = tx
+        .update(grottiSetting)
+        .set({ household_id: chosen.id, household_name: chosen.name })
+        .where(
+          and(
+            eq(grottiSetting.id, INSTALLATION_ID),
+            eq(grottiSetting.connection_id, setting.connection_id),
+            isNull(grottiSetting.household_id),
+          ),
+        )
+        .returning({ id: grottiSetting.id })
+        .all()
+      if (saved !== undefined && there !== undefined) adoptCopy(tx, there.value, now)
+
+      return saved !== undefined
+    })
+    if (!isChosen || !(await grotti.startMove())) return conflict(reply)
 
     return await current()
   })

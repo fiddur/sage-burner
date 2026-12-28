@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { grottiStates, grottiTroubles, shoppingReasonKinds } from '../enums.ts'
+import { grottiMerges, grottiStates, grottiTroubles, shoppingReasonKinds } from '../enums.ts'
 import {
   MAX_GROTTI_ADDRESS,
   MAX_GROTTI_UNIT,
@@ -24,7 +24,9 @@ export type GrottiConnect = z.infer<typeof grottiConnectSchema>
 export const grottiAuthorizeResponseSchema = z.object({ authorize_url: z.url() })
 export type GrottiAuthorizeResponse = z.infer<typeof grottiAuthorizeResponseSchema>
 
-export const grottiHouseholdChoiceSchema = z.object({ household_id: grottiIdSchema }).strict()
+export const grottiHouseholdChoiceSchema = z
+  .object({ household_id: grottiIdSchema, on_both: z.enum(grottiMerges) })
+  .strict()
 export type GrottiHouseholdChoice = z.infer<typeof grottiHouseholdChoiceSchema>
 
 export const burnShoppingListSchema = z.union([

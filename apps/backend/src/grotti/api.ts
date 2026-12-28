@@ -92,7 +92,7 @@ export interface GrottiApi {
   updateThing: (
     thing: string,
     fields: { name?: string; note?: string },
-    by: ActingFor,
+    by?: ActingFor,
   ) => Promise<Answer<GrottiWritten>>
   removeThing: (thing: string, by: ActingFor) => Promise<Answer<GrottiWritten>>
   restoreThing: (thing: string, by: ActingFor) => Promise<Answer<GrottiWritten>>

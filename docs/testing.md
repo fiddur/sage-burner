@@ -452,9 +452,13 @@ refused and says so.
 - [ ] Before connecting: no Pantry and no Shopping list in ☰, and no **Shopping list** link on
       Meals. `/pantry` says it comes from Grotti, with a link to connect it for an admin only.
 - [ ] Count some things through `PUT /api/pantry/:id/stock` first. Then ⚙️ → **Grotti** as an admin:
-      type its address, press **Connect**, allow it in Grotti. The move runs by itself; afterwards
+      type its address, press **Connect**, allow it in Grotti, choose the household and **Add the rooms and amounts
+      from here**. The move runs by itself; afterwards
       Grotti has every room and thing, the counts have the names of who made them, and the
       ingredients of the sittings still point at the same things.
+- [ ] Copy a few things to another household in Grotti by hand, in rooms with other names, and connect
+      to it with **Keep the rooms and amounts that Grotti has**: each of them has one room and one
+      amount, the one from Grotti, on both sides.
 - [ ] Connect as somebody who only belongs to the household: the move stops and names the rooms that
       cannot be added. Nothing here has changed.
 - [ ] Make a new list for a burn. What its sittings and hearts ask for is on it in Grotti within a few

@@ -280,7 +280,7 @@ export const applyThingsIn = (tx: Transaction, things: readonly GrottiThing[], n
 export const applyThings = (db: Database, things: readonly GrottiThing[], now: () => Date): void =>
   db.transaction((tx) => applyThingsIn(tx, things, now))
 
-const applyPlaces = (tx: Transaction, places: readonly GrottiPlace[]) => {
+export const applyPlaces = (tx: Transaction, places: readonly GrottiPlace[]) => {
   const placesNow = () =>
     tx.select().from(pantryPlace).orderBy(asc(pantryPlace.order), asc(pantryPlace.id)).all()
 

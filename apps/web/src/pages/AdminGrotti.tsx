@@ -2,12 +2,20 @@ import type {
   BurnShoppingList,
   GrottiBurn,
   GrottiConnection,
+  GrottiHouseholdChoice,
+  GrottiMerge,
   GrottiNamed,
   GrottiOutcome,
   GrottiResponse,
 } from '@sage-burner/shared'
 
-import { GROTTI_PARAM, isGrottiOutcome, MAX_GROTTI_ADDRESS, MAX_OPTION_LABEL } from '@sage-burner/shared'
+import {
+  GROTTI_PARAM,
+  grottiMerges,
+  isGrottiOutcome,
+  MAX_GROTTI_ADDRESS,
+  MAX_OPTION_LABEL,
+} from '@sage-burner/shared'
 import { useLocation } from 'preact-iso'
 import { useEffect, useState } from 'preact/hooks'
 
@@ -155,11 +163,8 @@ const Grotti = ({
           connection={connection}
           busy={busy}
           onConnect={connect}
-          onChoose={(household_id) =>
-            changing.run(
-              () => api.chooseGrottiHousehold({ household_id }),
-              'Could not choose that household.',
-            )
+          onChoose={(choice) =>
+            changing.run(() => api.chooseGrottiHousehold(choice), 'Could not choose that household.')
           }
           onMove={() => changing.run(() => api.moveToGrotti(), 'Could not start the move.')}
           onList={(eventId, wanted) =>
@@ -186,7 +191,7 @@ const Connected = ({
   connection: GrottiConnection
   busy: boolean
   onConnect: (address: string) => void
-  onChoose: (householdId: string) => void
+  onChoose: (choice: GrottiHouseholdChoice) => void
   onMove: () => void
   onList: (eventId: string, wanted: BurnShoppingList) => void
   onDisconnect: () => void
@@ -285,6 +290,12 @@ const Trouble = ({
   )
 }
 
+const onBothSaid = {
+  keep_theirs:
+    'Keep the rooms and amounts that Grotti has. Choose this if the pantry has been copied there already.',
+  add_ours: 'Add the rooms and amounts from here to those in Grotti.',
+} as const satisfies Record<GrottiMerge, string>
+
 const Choose = ({
   connection,
   busy,
@@ -293,10 +304,12 @@ const Choose = ({
 }: {
   connection: GrottiConnection
   busy: boolean
-  onChoose: (householdId: string) => void
+  onChoose: (choice: GrottiHouseholdChoice) => void
   onConnect: (address: string) => void
 }) => {
-  const [chosen, setChosen] = useState<string | undefined>(undefined)
+  const [only, ...others] = connection.households
+  const [chosen, setChosen] = useState(others.length === 0 ? only?.id : undefined)
+  const [onBoth, setOnBoth] = useState<GrottiMerge | undefined>(undefined)
 
   return (
     <>
@@ -314,7 +327,8 @@ const Choose = ({
           class="form"
           onSubmit={(submitted) => {
             submitted.preventDefault()
-            if (chosen !== undefined) onChoose(chosen)
+            if (chosen !== undefined && onBoth !== undefined)
+              {onChoose({ household_id: chosen, on_both: onBoth })}
           }}
         >
           <fieldset class="grotti-households">
@@ -334,9 +348,26 @@ const Choose = ({
             ))}
           </fieldset>
 
+          <fieldset class="grotti-households">
+            <legend>What about a thing that is in both pantries?</legend>
+            {grottiMerges.map((merge) => (
+              <label key={merge} class="field-inline">
+                <input
+                  type="radio"
+                  name="on-both"
+                  value={merge}
+                  checked={onBoth === merge}
+                  disabled={busy}
+                  onChange={() => setOnBoth(merge)}
+                />
+                <span>{onBothSaid[merge]}</span>
+              </label>
+            ))}
+          </fieldset>
+
           <p class="form-note">
-            Rooms, things and what has been counted are added to what the household already has. Things with
-            the same name become one. Nothing is removed here.
+            Things with the same name become one, and what the household does not have is added there. Nothing
+            is removed from Grotti.
           </p>
 
           <PendingButton
@@ -344,7 +375,7 @@ const Choose = ({
             label="Move the pantry there"
             busyLabel="Starting…"
             type="submit"
-            disabled={chosen === undefined}
+            disabled={chosen === undefined || onBoth === undefined}
           />
         </form>
       )}

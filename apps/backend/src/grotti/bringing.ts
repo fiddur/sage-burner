@@ -145,6 +145,13 @@ const isNewsTo = (row: GrottiStock | undefined, { loses_amounts, made_at }: Coun
   return !loses_amounts && Date.parse(made_at) > Date.parse(last.at)
 }
 
+const afterNotCounted = (row: GrottiStock | undefined, counted: Counted): Counted => {
+  const last = row?.level === 'not_counted' ? lastDone(row) : undefined
+  if (last === undefined || Date.parse(counted.made_at) > Date.parse(last.at)) return counted
+
+  return { ...counted, made_at: new Date(Date.parse(last.at) + 1).toISOString() }
+}
+
 const isCountedElsewhere = (
   { grotti_thing_id }: Bringing,
   thing: GrottiThing,
@@ -162,22 +169,6 @@ const isCountedElsewhere = (
       return last === counted || (row.place_id === null && last > counted)
     })
 }
-
-const wasCopiedByHand = (
-  { counts }: Bringing,
-  { stock }: GrottiThing,
-  { counting: { amount, place_id, unit }, made_at }: Counted,
-): boolean =>
-  counts.length === 0 &&
-  amount !== undefined &&
-  unit !== undefined &&
-  stock
-    .filter((row) => row.place_id !== place_id)
-    .some(
-      (row) =>
-        Date.parse(lastDone(row)?.at ?? '') > Date.parse(made_at) &&
-        Math.abs((summedIn(row.amounts, unit) ?? Number.NaN) - amount) < 0.001,
-    )
 
 const isMissingSpot = (row: GrottiStock | undefined, spot: string): boolean =>
   row === undefined || (spot !== '' && row.spot === '' && row.used_up === null)
@@ -203,12 +194,12 @@ export const bringStock = async (
     return undefined
   }
 
-  for (const counted of countedIn(item)) {
-    const { spot = '', ...counting } = counted.counting
+  for (const said of countedIn(item)) {
+    const { spot = '', ...counting } = said.counting
     const row = rowIn(latest, counting.place_id)
+    const counted = item.counts.length === 0 ? afterNotCounted(row, said) : said
     if (!isNewsTo(row, counted)) continue
     if (row === undefined && isCountedElsewhere(item, thing, counted)) continue
-    if (row === undefined && wasCopiedByHand(item, thing, counted)) continue
 
     const isOurs = isMissingSpot(row, spot)
     const refused = await send({ ...counting, ...(isOurs ? { spot } : {}) }, counted.by, counted.made_at)
