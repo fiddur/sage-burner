@@ -1,3 +1,5 @@
+import { MOST_IN_GROTTI } from '@sage-burner/shared'
+
 import type { ActingFor, Ask, Asking, Refusal, Stamp } from './api.ts'
 
 interface FakeStock {
@@ -6,7 +8,7 @@ interface FakeStock {
   amounts: { amount: number; unit: string | null }[]
   counted_by: { name: string } | null
   counted_at: string | null
-  added: { by: { name: string }; at: string; amount: number; unit: string | null }[]
+  added: { by: { name: string }; at: string; amount: number | null; unit: string | null }[]
   used_up: { by: { name: string }; at: string } | null
   spot: string
   spot_at: string | null
@@ -56,6 +58,8 @@ interface Sent {
   note?: string
   things?: { id: string; name: string; note?: string }[]
   place_id?: string | null
+  from_place_id?: string | null
+  to_place_id?: string | null
   level?: string
   amount?: number
   unit?: string
@@ -78,6 +82,9 @@ interface Sent {
 const ORGANISER = 'Organiser'
 
 const refused = (status: number, code: string): Refusal => ({ ok: false, why: 'refused', status, code })
+
+const isTooMuch = ({ amount = 0, acting_for }: Sent): boolean =>
+  amount > MOST_IN_GROTTI || (acting_for?.id ?? '').length > 200
 
 export const createFakeGrotti = ({
   at = '2026-09-18T12:00:00.000Z',
@@ -199,10 +206,9 @@ export const createFakeGrotti = ({
       const later = stock.added.filter((one) => one.at > made_at)
       const { level = 'some', amount, unit = null } = sent
       stock.level = later.length > 0 ? 'some' : level
-      stock.amounts = [...(amount === undefined ? [] : [{ amount, unit }]), ...later].map((one) => ({
-        amount: one.amount,
-        unit: one.unit,
-      }))
+      stock.amounts = [{ amount, unit }, ...later].flatMap((one) =>
+        typeof one.amount === 'number' ? [{ amount: one.amount, unit: one.unit }] : [],
+      )
       stock.counted_by = who(sent)
       stock.counted_at = made_at
       stock.added = later
@@ -212,13 +218,45 @@ export const createFakeGrotti = ({
     return touched(thing)
   }
 
-  const putIn = (thing: FakeThing, place_id: string | null, amount: number, unit: string, made_at = at) => {
+  const putIn = (
+    thing: FakeThing,
+    place_id: string | null,
+    amount: number | null,
+    unit: string | null,
+    made_at = at,
+    by = { name: ORGANISER },
+  ) => {
     const stock = rowIn(thing, place_id)
     const same = stock.amounts.find((one) => one.unit === unit)
     stock.level = 'some'
-    if (same === undefined) stock.amounts.push({ amount, unit })
-    else same.amount += amount
-    stock.added.push({ by: { name: ORGANISER }, at: made_at, amount, unit })
+    if (same !== undefined) same.amount += amount ?? 0
+    else if (amount !== null) stock.amounts.push({ amount, unit })
+    stock.added.push({ by, at: made_at, amount, unit })
+
+    return touched(thing)
+  }
+
+  const move = (thing: FakeThing, sent: Sent) => {
+    const from = rowIn(thing, sent.from_place_id ?? null)
+    const to_place_id = sent.to_place_id ?? null
+    const { level, amounts } = from
+    const by = who(sent)
+    Object.assign(from, {
+      level: 'out',
+      amounts: [],
+      counted_by: by,
+      counted_at: at,
+      added: [],
+      used_up: null,
+    })
+
+    if (level === 'plenty') {
+      Object.assign(rowIn(thing, to_place_id), { level, amounts: [], counted_by: by, counted_at: at })
+    }
+    if (level === 'some') {
+      const moved = amounts.length === 0 ? [{ amount: null, unit: null }] : amounts
+      for (const { amount, unit } of moved) putIn(thing, to_place_id, amount, unit, at, by)
+    }
 
     return touched(thing)
   }
@@ -445,6 +483,7 @@ export const createFakeGrotti = ({
       }, true),
     ],
     ['PUT', /^\/api\/things\/([^/]+)\/stock$/u, onThing(count)],
+    ['POST', /^\/api\/things\/([^/]+)\/move$/u, onThing(move)],
     [
       'GET',
       /^\/api\/things\/([^/]+)$/u,
@@ -512,6 +551,7 @@ export const createFakeGrotti = ({
   const answer = ({ method, path, body }: Asking) => {
     const [route = '', query = ''] = path.split('?')
     const sent: Sent = typeof body === 'object' && body !== null ? body : {}
+    if (isTooMuch(sent)) return refused(400, 'bad_request')
 
     for (const [on, pattern, handler] of routes) {
       const found = on === method ? pattern.exec(route) : null

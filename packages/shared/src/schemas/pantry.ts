@@ -27,7 +27,7 @@ export type PantryPlaceOrder = z.infer<typeof pantryPlaceOrderSchema>
 
 const spotField = z.string().trim().max(MAX_SPOT)
 
-export const pantrySpotSchema = z.object({ spot: spotField }).strict()
+export const pantrySpotSchema = z.object({ spot: spotField, from: idSchema.optional() }).strict()
 export type PantrySpot = z.infer<typeof pantrySpotSchema>
 
 export const pantryPlacingSchema = z.object({
@@ -113,7 +113,6 @@ export const pantryUpdateSchema = z
   .object({
     ...pantryFields,
     allergy_item_ids: z.array(idSchema),
-    places: z.array(pantryPlacementSchema),
   })
   .partial()
   .strict()

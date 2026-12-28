@@ -182,8 +182,7 @@ const newItem = (tx: Transaction, thing: GrottiThing, now: () => Date): Item => 
     .get()
 }
 
-export const saysItIsNotThere = ({ level, spot }: GrottiStock): boolean =>
-  level === 'out' && spot.trim() === ''
+const saysItIsNotThere = ({ level, spot }: GrottiStock): boolean => level === 'out' && spot.trim() === ''
 
 const listedIn = (tx: Transaction, items: readonly Item[]): ReadonlySet<string> =>
   new Set(

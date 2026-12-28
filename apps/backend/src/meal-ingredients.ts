@@ -24,6 +24,7 @@ const lines = (db: Database) =>
       pantry_unit: pantryItem.unit,
       stock_level: pantryItem.stock_level,
       stock_amount: pantryItem.stock_amount,
+      unchecked: pantryItem.unchecked,
     })
     .from(mealIngredient)
     .leftJoin(pantryItem, eq(pantryItem.id, mealIngredient.pantry_item_id))
@@ -51,6 +52,7 @@ const asIngredient = (
           stock_level: row.stock_level,
           stock_amount: row.stock_amount,
           allergies: tags.get(row.pantry_item_id) ?? [],
+          unchecked: row.unchecked === true,
         },
 })
 
