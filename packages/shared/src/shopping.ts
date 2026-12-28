@@ -1,8 +1,10 @@
 import type { StockLevel } from './enums.ts'
 import type { Placeable } from './roster.ts'
+import type { ShoppingItem, ShoppingReason } from './schemas/grotti.ts'
 
 import { dayName } from './dates.ts'
 import { withPlaces } from './roster.ts'
+import { quantitiesSaid, quantitySaid } from './units.ts'
 
 export interface Ticked {
   by: string | null
@@ -21,6 +23,7 @@ export interface Shoppable {
   need_more: boolean
   bought: Ticked | null
   allergies: readonly { id: string }[]
+  unchecked: boolean
 }
 
 export interface Stay {
@@ -83,6 +86,7 @@ export interface ShoppingRow {
   ingredient_ids: readonly string[]
   bought: Ticked | null
   allergies: readonly { id: string }[]
+  unchecked: boolean
 }
 
 export interface ShoppingSections {
@@ -290,6 +294,7 @@ const specialRow = (key: string, gathered: Gathered): ShoppingRow => {
     ingredient_ids: gathered.ids,
     bought: ticks.length === gathered.ticks.length ? newest(ticks) : null,
     allergies: [],
+    unchecked: false,
   }
 }
 
@@ -313,6 +318,7 @@ const pantryRow = (item: Shoppable, gathered: Gathered | undefined): ShoppingRow
     ingredient_ids: [],
     bought: item.bought,
     allergies: item.allergies,
+    unchecked: item.unchecked,
   }
 }
 
@@ -346,5 +352,50 @@ export const shoppingText = (sections: ShoppingSections): string =>
     .map(
       (row) =>
         `- ${[row.name, buySaid(row), askedSaid(row), row.where].filter((part) => part !== '').join(' · ')}`,
+    )
+    .join('\n')
+
+export interface GrottiSections {
+  to_buy: readonly ShoppingItem[]
+  at_home: readonly ShoppingItem[]
+  in_cart: readonly ShoppingItem[]
+}
+
+export const grottiSections = (items: readonly ShoppingItem[]): GrottiSections => ({
+  to_buy: items.filter((item) => item.ticked === null && !item.enough),
+  at_home: items.filter((item) => item.ticked === null && item.enough),
+  in_cart: items.filter((item) => item.ticked !== null),
+})
+
+const SOMEBODY = 'somebody'
+
+export const reasonSaid = ({ kind, label, amount, unit, by_name }: ShoppingReason): string => {
+  const much = amount === null ? '' : quantitySaid({ amount, unit })
+  const parts = {
+    added: [much, label ?? `added by ${by_name ?? SOMEBODY}`],
+    need: [label ?? '', much],
+    recipe: [label ?? '', much],
+    total: [much, `in all, says ${by_name ?? SOMEBODY}`],
+  } satisfies Record<ShoppingReason['kind'], string[]>
+
+  return parts[kind].filter((part) => part !== '').join(' ')
+}
+
+export const reasonsSaid = (item: Pick<ShoppingItem, 'reasons'>): string =>
+  item.reasons
+    .map(reasonSaid)
+    .filter((said) => said !== '')
+    .join(' · ')
+
+export const grottiListText = (
+  items: readonly ShoppingItem[],
+  whereOf: (item: ShoppingItem) => string,
+): string =>
+  grottiSections(items)
+    .to_buy.map(
+      (item) =>
+        `- ${[item.name, quantitiesSaid(item.to_buy), reasonsSaid(item), whereOf(item)]
+          .filter((part) => part !== '')
+          .join(' · ')}`,
     )
     .join('\n')

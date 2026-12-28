@@ -47,7 +47,9 @@ type definitions. All layers import from it — never duplicate a schema.
   which decide what the banner shows), `songs.ts` (`isChordLine` and `transposeLine`,
   which the songbook renders with), `roster.ts` (`withPlaces`, which draws the line between a
   place and the waiting list), `pantry.ts` (`whereSaid` and `bySpot`, which say where a thing
-  lives and in what order a room is walked) and `cards.ts` (`whereItBelongs`, which names the burn a feed
+  lives and in what order a room is walked), `units.ts` (`quantitySaid` and `summedIn`, which say
+  and add up amounts in Grotti's units), `shopping.ts` (`shoppingSections` and `grottiSections`,
+  which split a list into what the page shows) and `cards.ts` (`whereItBelongs`, which names the burn a feed
   card is about for the page and the digest alike, and `rideTitle` and `rideBody`, which say
   what a journey's card is headed by and holds). Nothing under `schemas/`.
 - **Every endpoint lives in `routes.ts` and nowhere else.** The client builds its
@@ -641,8 +643,8 @@ this section is the difference.
 - The app is served at a **domain root** — there is no sub-path/`BASE_PATH`
   handling, deliberately.
 - No external services are required to run it: no payment gateway, no external
-  database — and nothing to sign up for. **Three** features reach outward at runtime
-  and all three are optional and configured from inside the app, never from the
+  database — and nothing to sign up for. **Four** features reach outward at runtime
+  and all four are optional and configured from inside the app, never from the
   environment. Browser push (#96) goes to the push service the _browser_ chose, so the
   container needs outbound HTTPS; the VAPID pair is minted into the database the first
   time an admin turns notifications on, and an installation that never does never
@@ -651,8 +653,10 @@ this section is the difference.
   there, no invite is posted, no notification is, and nothing else changes. Signing in
   from Discord or Facebook (#393) goes to that provider, with the client id and secret
   a row per provider in `oauth_setting`; with no row there the button does not appear
-  and nothing is ever asked of the provider. `mail/smtp.ts`, `push/web-push.ts` and
-  `oauth/client.ts` are the only three modules that open a socket, and each is injected
+  and nothing is ever asked of the provider. Grotti, which keeps the pantry and the shopping
+  lists, is connected under ⚙️ → Grotti and stored in `grotti_setting`; with no row there the
+  pantry pages are hidden and nothing is sent. `mail/smtp.ts`, `push/web-push.ts`,
+  `oauth/client.ts` and `grotti/http.ts` are the only four modules that open a socket, and each is injected
   at `createApp` so the suite never leaves the machine.
 - `docker compose up` must be sufficient — with one current exception: the app
   refuses to start without `SESSION_SECRET`, so a bare clone needs it generated

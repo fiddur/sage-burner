@@ -24,6 +24,11 @@ export const errorCodes = [
   'already_member',
   'already_applied',
   'expired',
+  'grotti_unreachable',
+  'grotti_stopped',
+  'grotti_refused',
+  'count_first',
+  'kept_in_grotti',
 ] as const
 export type ErrorCode = (typeof errorCodes)[number]
 

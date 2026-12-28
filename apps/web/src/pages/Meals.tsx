@@ -32,6 +32,7 @@ import { NoBurn } from '../components/NoBurn.tsx'
 import { Refreshing } from '../components/Refreshing.tsx'
 import { TheirVersion } from '../components/TheirVersion.tsx'
 import { stillUploading } from '../image-upload.ts'
+import { useShowsPantry } from '../installation.tsx'
 import { joinFirst, joinLink } from '../joining.ts'
 import { useAction, useLoad } from '../load.ts'
 import { renderMarkdown } from '../markdown.ts'
@@ -99,11 +100,7 @@ export const Meals = ({ api }: { api: MealsApi }) => {
         Meals <Refreshing on={refreshing} />
       </h1>
 
-      {plan !== null && (
-        <p class="row">
-          <a href={shoppingPage(plan.eventId)}>Shopping list</a>
-        </p>
-      )}
+      {plan !== null && <ToTheShopping eventId={plan.eventId} />}
 
       <ErrorText message={error} link={joinLink(error)} />
 
@@ -421,6 +418,15 @@ const Crew = ({
   )
 }
 
+const ToTheShopping = ({ eventId }: { eventId: string }) =>
+  useShowsPantry() ? (
+    <p class="row">
+      <a href={shoppingPage(eventId)}>Shopping list</a>
+    </p>
+  ) : null
+
+const PantryNamed = () => (useShowsPantry() ? <a href={pantryPage()}>pantry</a> : <>pantry</>)
+
 const Wanted = ({
   items,
   eventId,
@@ -464,7 +470,7 @@ const Wanted = ({
 
     <p class="form-note">
       Missing something? Ask for it on the <a href={bringPage(eventId)}>bring list</a>, or tell an admin and
-      it joins the <a href={pantryPage()}>pantry</a>.
+      it joins the <PantryNamed />.
     </p>
   </>
 )

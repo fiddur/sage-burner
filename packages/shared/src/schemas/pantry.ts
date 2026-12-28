@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
-import { pantryKinds, stockLevels } from '../enums.ts'
-import { MAX_OPTION_LABEL, MAX_PANTRY_NOTE, MAX_SPOT, MAX_UNIT } from '../limits.ts'
+import { grottiTroubles, pantryKinds, stockLevels } from '../enums.ts'
+import { MAX_OPTION_LABEL, MAX_PANTRY_NOTE, MAX_SPOT, MAX_UNIT, MOST_IN_GROTTI } from '../limits.ts'
 import { allergyTagSchema } from './allergy.ts'
 import { dateSchema, dateTimeSchema, idSchema, nonEmptyText } from './common.ts'
 import { supporterSchema } from './thread.ts'
@@ -27,7 +27,7 @@ export type PantryPlaceOrder = z.infer<typeof pantryPlaceOrderSchema>
 
 const spotField = z.string().trim().max(MAX_SPOT)
 
-export const pantrySpotSchema = z.object({ spot: spotField }).strict()
+export const pantrySpotSchema = z.object({ spot: spotField, from: idSchema.optional() }).strict()
 export type PantrySpot = z.infer<typeof pantrySpotSchema>
 
 export const pantryPlacingSchema = z.object({
@@ -46,6 +46,23 @@ export const pantryNeedMoreSchema = z.object({
 })
 export type PantryNeedMore = z.infer<typeof pantryNeedMoreSchema>
 
+export const pantryCountSchema = z.object({
+  place_id: idSchema.nullable(),
+  level: z.enum(stockLevels).nullable(),
+  amount: z.number().nonnegative().nullable(),
+  said: z.string(),
+  by_name: z.string().nullable(),
+  at: dateTimeSchema.nullable(),
+})
+export type PantryCount = z.infer<typeof pantryCountSchema>
+
+export const grottiSourceSchema = z.object({
+  address: z.url(),
+  read_at: dateTimeSchema.nullable(),
+  trouble: z.enum(grottiTroubles).nullable(),
+})
+export type GrottiSource = z.infer<typeof grottiSourceSchema>
+
 const pantryFields = {
   name: nonEmptyText(MAX_OPTION_LABEL),
   kind: z.enum(pantryKinds),
@@ -63,13 +80,18 @@ export const pantryItemSchema = z.object({
   counted_at: dateTimeSchema.nullable(),
   need_more: pantryNeedMoreSchema.nullable(),
   places: z.array(pantryPlacingSchema),
+  counts: z.array(pantryCountSchema),
+  unchecked: z.boolean(),
   withdrawn_at: dateTimeSchema.nullable(),
   created_at: dateTimeSchema,
   allergies: z.array(allergyTagSchema),
 })
 export type PantryItem = z.infer<typeof pantryItemSchema>
 
-export const pantryListResponseSchema = z.object({ items: z.array(pantryItemSchema) })
+export const pantryListResponseSchema = z.object({
+  items: z.array(pantryItemSchema),
+  grotti: grottiSourceSchema.nullable(),
+})
 export type PantryListResponse = z.infer<typeof pantryListResponseSchema>
 
 export const pantryItemResponseSchema = z.object({ item: pantryItemSchema })
@@ -91,7 +113,6 @@ export const pantryUpdateSchema = z
   .object({
     ...pantryFields,
     allergy_item_ids: z.array(idSchema),
-    places: z.array(pantryPlacementSchema),
   })
   .partial()
   .strict()
@@ -100,7 +121,8 @@ export type PantryUpdate = z.infer<typeof pantryUpdateSchema>
 export const pantryStockSchema = z
   .object({
     level: z.enum(stockLevels).nullable(),
-    amount: z.number().nonnegative().nullable(),
+    amount: z.number().nonnegative().max(MOST_IN_GROTTI).nullable(),
+    place_id: idSchema.nullable().optional(),
   })
   .strict()
   .refine((stock) => stock.amount === null || stock.level === 'some', {

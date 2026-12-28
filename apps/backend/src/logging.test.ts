@@ -38,6 +38,12 @@ describe('what a logged URL keeps', () => {
     )
   })
 
+  it('takes the whole query off the way back from Grotti, which has a code and a state in it', () => {
+    expect(maskedUrl(`${apiRoutes.finishGrotti.path()}?code=a-secret&state=another`)).toBe(
+      '/api/admin/grotti/callback',
+    )
+  })
+
   it('leaves every other path exactly as it was', () => {
     expect(maskedUrl('/api/feed?kinds=song')).toBe('/api/feed?kinds=song')
     expect(maskedUrl('/api/auth/login')).toBe('/api/auth/login')

@@ -55,3 +55,12 @@ export const setTags = async (db: Database, itemId: string, ids: readonly string
       .values(ids.map((allergy_item_id) => ({ item_id: itemId, allergy_item_id })))
   }
 }
+
+export const addTags = async (db: Database, itemId: string, ids: readonly string[]): Promise<void> => {
+  if (ids.length > 0) {
+    await db
+      .insert(pantryItemAllergy)
+      .values(ids.map((allergy_item_id) => ({ item_id: itemId, allergy_item_id })))
+      .onConflictDoNothing()
+  }
+}

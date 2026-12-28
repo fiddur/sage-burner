@@ -1,5 +1,6 @@
 import {
   ADMIN_ACCOUNT_PATTERN,
+  adminGrottiPage,
   changelogPage,
   detailsPage,
   forgottenPage,
@@ -34,6 +35,7 @@ import { AdminAccount } from './pages/AdminAccount.tsx'
 import { AdminAllergies } from './pages/AdminAllergies.tsx'
 import { AdminApplications } from './pages/AdminApplications.tsx'
 import { AdminEvents } from './pages/AdminEvents.tsx'
+import { AdminGrotti } from './pages/AdminGrotti.tsx'
 import { AdminInvites } from './pages/AdminInvites.tsx'
 import { AdminNotificationLog } from './pages/AdminNotificationLog.tsx'
 import { AdminPantryPlaces } from './pages/AdminPantryPlaces.tsx'
@@ -199,6 +201,18 @@ export type RoutesApi = Pick<
   | 'deleteMeeting'
   | 'getPantry'
   | 'getEventPantry'
+  | 'getGrotti'
+  | 'connectGrotti'
+  | 'chooseGrottiHousehold'
+  | 'moveToGrotti'
+  | 'disconnectGrotti'
+  | 'setBurnShoppingList'
+  | 'getShoppingList'
+  | 'setBuyingFor'
+  | 'tickShoppingItem'
+  | 'untickShoppingItem'
+  | 'clearShopping'
+  | 'putShoppingAway'
   | 'heartPantryItem'
   | 'unheartPantryItem'
   | 'markPantryBought'
@@ -333,6 +347,7 @@ export const Routes = ({ api }: { api: RoutesApi }) => {
   )
   const AdminEventsRoute = useMemo(() => () => <AdminEvents api={api} />, [api])
   const AdminAllergiesRoute = useMemo(() => () => <AdminAllergies api={api} />, [api])
+  const AdminGrottiRoute = useMemo(() => () => <AdminGrotti api={api} />, [api])
   const AdminPantryPlacesRoute = useMemo(() => () => <AdminPantryPlaces api={api} />, [api])
   const AdminQuestionsRoute = useMemo(() => () => <AdminQuestions api={api} />, [api])
   const AdminApplicationsRoute = useMemo(() => () => <AdminApplications api={api} />, [api])
@@ -420,6 +435,7 @@ export const Routes = ({ api }: { api: RoutesApi }) => {
       <Route path={ADMIN_ACCOUNT_PATTERN} component={AdminAccountRoute} />
       <Route path="/admin/events" component={AdminEventsRoute} />
       <Route path="/admin/allergies" component={AdminAllergiesRoute} />
+      <Route path={adminGrottiPage()} component={AdminGrottiRoute} />
       <Route path="/admin/pantry-places" component={AdminPantryPlacesRoute} />
       <Route path="/admin/questions" component={AdminQuestionsRoute} />
       <Route path="/admin/applications" component={AdminApplicationsRoute} />

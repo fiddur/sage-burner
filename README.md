@@ -113,6 +113,7 @@ and why it does it that way rather than the obvious other way — live in `docs/
 | [burns.md](./docs/burns.md)                 | Events, attendance, lodging, helping out, the calendar feed                          |
 | [schedule.md](./docs/schedule.md)           | Meals, dreams, the lead roles register, places and the grid                          |
 | [food.md](./docs/food.md)                   | The pantry, the hearts on it, and the shopping list they fill                        |
+| [grotti.md](./docs/grotti.md)               | Where the pantry and the shopping lists are kept, connecting it and moving there     |
 | [http.md](./docs/http.md)                   | Security headers, and the shape every API error takes                                |
 
 What changed, release by release, is [`CHANGELOG.md`](./CHANGELOG.md) — which the app

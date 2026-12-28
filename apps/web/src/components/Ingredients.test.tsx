@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { IngredientsProps } from './Ingredients.tsx'
 
+import { InstallationProvider } from '../installation.tsx'
 import { Ingredients } from './Ingredients.tsx'
 
 afterEach(cleanup)
@@ -22,6 +23,8 @@ const item = (over: Partial<PantryItem> = {}): PantryItem => ({
   counted_by_name: null,
   counted_at: null,
   need_more: null,
+  counts: [],
+  unchecked: false,
   withdrawn_at: null,
   created_at: '2026-07-01T00:00:00.000Z',
   allergies: [],
@@ -43,6 +46,7 @@ const line = (over: Partial<MealIngredient> = {}): MealIngredient => ({
   amount: 1.2,
   bought: null,
   pantry: {
+    unchecked: false,
     places: [{ place_id: 'pl-2', name: 'Hallway', spot: 'bucket' }],
     stock_level: 'plenty',
     stock_amount: null,
@@ -67,7 +71,7 @@ const aMeal = (over: Partial<Meal> = {}): Meal => ({
   ...over,
 })
 
-const show = (over: Partial<IngredientsProps> = {}) => {
+const show = (over: Partial<IngredientsProps> = {}, showsPantry = true) => {
   const props: IngredientsProps = {
     meal: aMeal(),
     eventId: 'e-1',
@@ -82,7 +86,11 @@ const show = (over: Partial<IngredientsProps> = {}) => {
     ...over,
   }
 
-  render(<Ingredients {...props} />)
+  render(
+    <InstallationProvider showsPantry={showsPantry}>
+      <Ingredients {...props} />
+    </InstallationProvider>,
+  )
 
   return props
 }
@@ -354,6 +362,7 @@ const cashew = (over: Partial<MealIngredient> = {}) =>
     unit: 'g',
     amount: 200,
     pantry: {
+      unchecked: false,
       places: [{ place_id: 'pl-2', name: 'Hallway', spot: 'bucket' }],
       stock_level: null,
       stock_amount: null,
@@ -488,5 +497,68 @@ describe('what the pantry says about a thing while an amount is being typed', ()
     expect(screen.getByLabelText('About Beans, black')).toBeTruthy()
     expect(screen.getByText(DRY)).toBeTruthy()
     expect(screen.queryByLabelText('About Saffron')).toBeNull()
+  })
+})
+
+describe('while nobody can count the pantry', () => {
+  it('says neither how much there is nor where, on a line or in the picker', () => {
+    show({ meal: aMeal({ ingredients: [line()] }) }, false)
+
+    expect(screen.getByText('Rice, basmati')).toBeTruthy()
+    expect(screen.queryByText(/Hallway bucket/)).toBeNull()
+    expect(screen.queryByText(/scales it to/)).toBeNull()
+
+    fireEvent.input(screen.getByLabelText('Add an ingredient to Dinner'), { target: { value: 'lemon' } })
+
+    expect(screen.getByRole('button', { name: /^Lemon juice/ })).toBeTruthy()
+    expect(screen.queryByText(/have plenty/)).toBeNull()
+  })
+
+  it('says that nobody has looked at what it contains, where it is used and where it is chosen', () => {
+    const { pantry } = line()
+    show({
+      meal: aMeal({ ingredients: [line({ pantry: pantry && { ...pantry, unchecked: true } })] }),
+      pantry: [item({ unchecked: true })],
+    })
+    const said = 'New from Grotti: allergies are not checked'
+    expect(screen.getAllByText(said)).toHaveLength(1)
+
+    fireEvent.input(screen.getByLabelText('Add an ingredient to Dinner'), { target: { value: 'lemon' } })
+
+    expect(screen.getByRole('button', { name: /^Lemon pcs.*not checked/ })).toBeTruthy()
+  })
+
+  it('goes on warning about who cannot eat it', () => {
+    show(
+      {
+        meal: aMeal({
+          ingredients: [
+            line({
+              pantry: {
+                unchecked: false,
+                places: [],
+                stock_level: null,
+                stock_amount: null,
+                allergies: [{ id: 'al-1', label: 'Rice' }],
+              },
+            }),
+          ],
+        }),
+        roster: [
+          {
+            account_id: 'a-1',
+            name: 'Ada',
+            waiting: false,
+            arrival_date: null,
+            departure_date: null,
+            allergy_item_ids: ['al-1'],
+            allergies_notes: null,
+          },
+        ],
+      },
+      false,
+    )
+
+    expect(screen.getByText(/1 of the 34 here on Saturday 1 cannot eat this/)).toBeTruthy()
   })
 })

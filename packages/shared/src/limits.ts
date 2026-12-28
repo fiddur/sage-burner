@@ -86,10 +86,18 @@ export const MOST_PREVIEW_HOURS = 24 * 90
 
 export const MAX_UNIT = 20
 
+export const MAX_GROTTI_UNIT = 40
+
+export const MOST_IN_GROTTI = 1_000_000
+
 export const MAX_SPOT = 100
 
-export const MAX_PANTRY_NOTE = 500
+export const MAX_PANTRY_NOTE = 2000
 
 export const MAX_REMINDER_SUBJECT = 150
 
 export const MAX_REMINDER_BODY = 5000
+
+export const MAX_GROTTI_ADDRESS = 300
+
+export const MOST_BUYING_FOR = 1000

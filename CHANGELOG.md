@@ -7,6 +7,23 @@ There are no version numbers: every merge to `develop` builds an image and the s
 picks it up within a few minutes, so a date can hold several deploys. Add your line
 under today's heading, and make a new heading when there is none.
 
+# 2026-12-28
+
+- **The pantry and the shopping list move to Grotti.** The house keeps one pantry and its shopping
+  lists there, and the pages here show them. You need no account in it: what you count or tick off
+  is there in your name. Until an organiser has connected it under ⚙️ → Grotti, the Pantry and
+  Shopping list pages are hidden. Nothing that was in them is lost.
+- **The shopping list shows what is in the cart.** Put a thing away in a room and the pantry knows
+  there is more of it. Change a sitting and the list follows, without bringing back what has been
+  bought.
+- **A thing that is new from Grotti says so on the Meals page and the shopping list too**, until
+  somebody has looked at what it contains, so that a missing allergy warning is not taken for an
+  answer.
+- **Things in several rooms are counted room by room**, with who counted each. A thing that changes
+  room takes its count with it.
+- **"Buying for" is saved** for everybody at the burn, instead of only on your own screen.
+- **On a phone, the shopping list says how many cannot eat a thing**, as it did on a wide screen.
+
 # 2026-10-01
 
 - **Lifts go when the person stops coming.** Leave a burn, hand your place over or leave it

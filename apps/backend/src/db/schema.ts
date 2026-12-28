@@ -1,4 +1,4 @@
-import type { SlotChange, SongLink, StoredAnswers } from '@sage-burner/shared'
+import type { PantryCount, Quantity, SlotChange, SongLink, StoredAnswers } from '@sage-burner/shared'
 import type { SQL } from 'drizzle-orm'
 import type { AnySQLiteColumn, SQLiteColumn } from 'drizzle-orm/sqlite-core'
 
@@ -12,6 +12,7 @@ import {
   effortLevels,
   eventOptionKinds,
   formQuestionTypes,
+  grottiTroubles,
   ICON_TYPES,
   IMAGE_TYPES,
   inviteKinds,
@@ -41,6 +42,10 @@ import {
   text,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core'
+
+import type { GrottiItem } from '../grotti/answers.ts'
+
+export type HeldCount = Omit<PantryCount, 'amount' | 'said'> & { amounts: Quantity[] }
 
 const isClockTime = (column: SQLiteColumn): SQL =>
   sql`${column} glob '[0-2][0-9]:[0-5][0-9]' and cast(substr(${column}, 1, 2) as integer) < 24`
@@ -1141,12 +1146,24 @@ export const pantryItem = sqliteTable(
     counted_at: text('counted_at'),
     need_more_by: text('need_more_by').references(() => account.id, { onDelete: 'set null' }),
     need_more_at: text('need_more_at'),
+    need_more_list_id: text('need_more_list_id'),
+    need_more_item_id: text('need_more_item_id'),
+    grotti_thing_id: text('grotti_thing_id'),
+    grotti_seq: integer('grotti_seq').notNull().default(0),
+    counts: text('counts', { mode: 'json' }).$type<HeldCount[]>().notNull().default([]),
+    counted_by_said: text('counted_by_said'),
+    unchecked: integer('unchecked', { mode: 'boolean' }).notNull().default(false),
     withdrawn_at: text('withdrawn_at'),
     created_at: text('created_at').notNull(),
   },
   (table) => [
     primaryKey({ columns: [table.id] }),
-    uniqueIndex('pantry_item_name_idx').on(sql`lower(trim(${table.name}))`),
+    uniqueIndex('pantry_item_name_idx')
+      .on(sql`lower(trim(${table.name}))`)
+      .where(sql`${table.grotti_thing_id} is null`),
+    uniqueIndex('pantry_item_grotti_thing_idx')
+      .on(table.grotti_thing_id)
+      .where(sql`${table.grotti_thing_id} is not null`),
     check('pantry_item_kind_check', oneOf(table.kind, pantryKinds)),
     check('pantry_item_name_check', sql`length(trim(${table.name})) > 0`),
     check('pantry_item_unit_check', sql`length(trim(${table.unit})) > 0`),
@@ -1167,10 +1184,16 @@ export const pantryPlace = sqliteTable(
     id: text('id').notNull(),
     order: integer('order').notNull(),
     name: text('name').notNull(),
+    grotti_place_id: text('grotti_place_id'),
   },
   (table) => [
     primaryKey({ columns: [table.id] }),
-    uniqueIndex('pantry_place_name_idx').on(sql`lower(trim(${table.name}))`),
+    uniqueIndex('pantry_place_name_idx')
+      .on(sql`lower(trim(${table.name}))`)
+      .where(sql`${table.grotti_place_id} is null`),
+    uniqueIndex('pantry_place_grotti_place_idx')
+      .on(table.grotti_place_id)
+      .where(sql`${table.grotti_place_id} is not null`),
     index('pantry_place_order_idx').on(table.order),
     check('pantry_place_order_check', sql`${table.order} >= 0`),
     check('pantry_place_name_check', sql`length(trim(${table.name})) > 0`),
@@ -1328,5 +1351,96 @@ export const oauthState = sqliteTable(
       'oauth_state_link_account_check',
       sql`${table.intent} <> 'link' or ${table.account_id} is not null`,
     ),
+  ],
+)
+
+export const grottiSetting = sqliteTable(
+  'grotti_setting',
+  {
+    id: text('id').notNull(),
+    address: text('address').notNull(),
+    client_id: text('client_id').notNull(),
+    connection_id: text('connection_id').notNull(),
+    access_token: text('access_token').notNull(),
+    refresh_token: text('refresh_token').notNull(),
+    expires_at: text('expires_at').notNull(),
+    household_id: text('household_id'),
+    household_name: text('household_name'),
+    connected_by: text('connected_by').references(() => account.id, { onDelete: 'set null' }),
+    connected_at: text('connected_at').notNull(),
+    seen: integer('seen').notNull().default(0),
+    highest_seen: integer('highest_seen').notNull().default(0),
+    moved_at: text('moved_at'),
+    move_problem: text('move_problem'),
+    read_at: text('read_at'),
+    trouble: text('trouble', { enum: grottiTroubles }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.id] }),
+    check('grotti_setting_singleton_check', sql`${table.id} = 'installation'`),
+    check('grotti_setting_address_check', sql`${table.address} glob 'http*://*'`),
+    check('grotti_setting_moved_check', sql`${table.moved_at} is null or ${table.household_id} is not null`),
+    check(
+      'grotti_setting_trouble_check',
+      sql`${table.trouble} is null or ${oneOf(table.trouble, grottiTroubles)}`,
+    ),
+  ],
+)
+
+export const grottiApp = sqliteTable(
+  'grotti_app',
+  {
+    address: text('address').notNull(),
+    client_id: text('client_id').notNull(),
+    redirect_uri: text('redirect_uri').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.address] })],
+)
+
+export const grottiState = sqliteTable(
+  'grotti_state',
+  {
+    state: text('state').notNull(),
+    nonce: text('nonce').notNull(),
+    verifier: text('verifier').notNull(),
+    address: text('address').notNull(),
+    client_id: text('client_id').notNull(),
+    redirect_uri: text('redirect_uri').notNull(),
+    account_id: text('account_id')
+      .notNull()
+      .references(() => account.id, { onDelete: 'cascade' }),
+    created_at: text('created_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.state] })],
+)
+
+export const grottiList = sqliteTable(
+  'grotti_list',
+  {
+    id: text('id').notNull(),
+    name: text('name').notNull(),
+    items: text('items', { mode: 'json' }).$type<GrottiItem[]>().notNull().default([]),
+    read_at: text('read_at'),
+    seen: integer('seen').notNull().default(0),
+    sent_hash: text('sent_hash'),
+    refused: integer('refused', { mode: 'boolean' }).notNull().default(false),
+    gone_at: text('gone_at'),
+  },
+  (table) => [primaryKey({ columns: [table.id] })],
+)
+
+export const eventShopping = sqliteTable(
+  'event_shopping',
+  {
+    event_id: text('event_id')
+      .notNull()
+      .references(() => event.id, { onDelete: 'cascade' }),
+    list_id: text('list_id').references(() => grottiList.id, { onDelete: 'set null' }),
+    buying_for: integer('buying_for'),
+  },
+  (table) => [
+    primaryKey({ columns: [table.event_id] }),
+    index('event_shopping_list_idx').on(table.list_id),
+    check('event_shopping_buying_for_check', sql`${table.buying_for} is null or ${table.buying_for} >= 1`),
   ],
 )

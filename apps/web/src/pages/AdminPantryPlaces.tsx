@@ -5,13 +5,13 @@ import { useState } from 'preact/hooks'
 
 import type { ApiClient } from '../api/client.ts'
 
-import { isApiError } from '../api/client.ts'
+import { isAboutGrotti, isApiError } from '../api/client.ts'
 import { Destroy } from '../components/Destroy.tsx'
 import { ErrorText } from '../components/ErrorText.tsx'
 import { GuardedPage } from '../components/GuardedPage.tsx'
 import { IconButton } from '../components/IconButton.tsx'
 import { ReorderableList } from '../components/ReorderableList.tsx'
-import { useAction, useLoad } from '../load.ts'
+import { errorMessage, useAction, useLoad } from '../load.ts'
 
 export type PantryPlacesApi = Pick<
   ApiClient,
@@ -36,7 +36,7 @@ export const AdminPantryPlaces = ({ api }: { api: PantryPlacesApi }) => {
     async (signal) => {
       const [places, pantry] = await Promise.all([api.getPantryPlaces(signal), api.getPantry(signal)])
 
-      return { places: places.places, items: pantry.items }
+      return { places: places.places, items: pantry.items, grotti: pantry.grotti }
     },
     { fallback: 'Could not load the rooms. Please reload the page.' },
   )
@@ -48,10 +48,15 @@ export const AdminPantryPlaces = ({ api }: { api: PantryPlacesApi }) => {
   const places: readonly PantryPlace[] = loaded.status === 'ready' ? loaded.data.places : []
   const items: readonly PantryItem[] = loaded.status === 'ready' ? loaded.data.items : []
 
-  const taken = (what: string) => (failure: unknown) =>
-    isApiError(failure) && failure.status === 409
+  const grotti = loaded.status === 'ready' ? loaded.data.grotti : null
+
+  const taken = (what: string) => (failure: unknown) => {
+    if (isAboutGrotti(failure)) return errorMessage(failure, 'Could not save that.')
+
+    return isApiError(failure) && failure.status === 409
       ? `There is already a room called “${what}”.`
       : 'Could not save that.'
+  }
 
   const add = () => {
     if (name.trim() === '') return
@@ -74,10 +79,13 @@ export const AdminPantryPlaces = ({ api }: { api: PantryPlacesApi }) => {
   const remove = (place: PantryPlace) => {
     run(
       async () => await api.deletePantryPlace(place.id),
-      (failure) =>
-        isApiError(failure) && failure.status === 409
+      (failure) => {
+        if (isAboutGrotti(failure)) return errorMessage(failure, 'Could not remove that.')
+
+        return isApiError(failure) && failure.status === 409
           ? `“${place.name}” still holds things. ${held(thingsIn(items, place.id))}`
-          : 'Could not remove that.',
+          : 'Could not remove that.'
+      },
     )
   }
 
@@ -85,11 +93,18 @@ export const AdminPantryPlaces = ({ api }: { api: PantryPlacesApi }) => {
     <GuardedPage title="Pantry places" require="admin">
       <h1>Pantry places</h1>
 
-      <p class="form-note">
-        The rooms the pantry is in, in the order somebody walks them. Every thing can be in several, each with
-        a box or a shelf of its own. A room something is still in cannot be removed — rename it instead, and
-        everything in it follows.
-      </p>
+      {loaded.status === 'ready' && grotti === null && (
+        <p class="form-note">
+          The rooms the pantry is in, in the order somebody walks them. Every thing can be in several, each
+          with a box or a shelf of its own. A room something is still in cannot be removed — rename it
+          instead, and everything in it follows.
+        </p>
+      )}
+      {grotti !== null && (
+        <p>
+          Rooms are kept in Grotti now. <a href={`${grotti.address}/household`}>Change them there</a>.
+        </p>
+      )}
 
       {loaded.status === 'loading' && <p class="form-note">Loading…</p>}
 
@@ -97,7 +112,17 @@ export const AdminPantryPlaces = ({ api }: { api: PantryPlacesApi }) => {
 
       <ErrorText message={error} />
 
-      {loaded.status === 'ready' && (
+      {loaded.status === 'ready' && grotti !== null && (
+        <ul class="grotti-rooms">
+          {places.map((place) => (
+            <li key={place.id}>
+              {place.name} <span class="form-note">{things(thingsIn(items, place.id))}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {loaded.status === 'ready' && grotti === null && (
         <>
           <ReorderableList
             rows={places}

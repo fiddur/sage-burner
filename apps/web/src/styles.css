@@ -3487,6 +3487,92 @@ a.song-row:hover .song-what {
   min-height: 44px;
 }
 
+/* The room leads its own steps, so counting one room of several cannot be taken for the other. */
+.stock-rooms {
+  list-style: none;
+  display: grid;
+  gap: 0.6rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+}
+
+.stock-rooms > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.6rem;
+}
+
+.stock-room {
+  min-width: 7rem;
+  font-weight: 600;
+}
+
+@media (max-width: 45rem) {
+  .stock-room {
+    flex-basis: 100%;
+  }
+}
+
+.pantry-unchecked {
+  justify-self: start;
+  padding: 0 0.5rem;
+  border: 1px solid var(--sage);
+  border-radius: 0.75rem;
+  color: var(--sage);
+  font-size: 0.75rem;
+}
+
+.grotti-trouble {
+  margin: 1rem 0;
+  padding: 0.6rem 0.8rem;
+  border-left: 3px solid var(--ember);
+  background: color-mix(in srgb, var(--ember) 10%, transparent);
+}
+
+.grotti-trouble > p {
+  margin: 0 0 0.5rem;
+}
+
+.grotti-households {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.grotti-households .field-inline {
+  min-height: 44px;
+}
+
+.grotti-list-of {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.grotti-list-of .row {
+  margin: 0;
+}
+
+.grotti-list-of select,
+.grotti-list-of input {
+  min-height: 44px;
+  width: 100%;
+  max-width: 20rem;
+}
+
+.grotti-disconnect {
+  margin-top: 2rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.grotti-rooms {
+  padding-inline-start: 1.2rem;
+}
+
 /* As with `.bring-actions`: without the gap two emoji buttons read as one control. */
 .pantry-actions {
   margin: 0.35rem 0 0;
@@ -3616,6 +3702,58 @@ a.song-row:hover .song-what {
   margin-inline-start: auto;
   font-weight: 600;
   white-space: nowrap;
+}
+
+.shopping-carted {
+  border-bottom: 1px solid var(--line);
+}
+
+.shopping-carted-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.shopping-carted-row .shopping-row {
+  flex: 1;
+  border-bottom: none;
+}
+
+.shopping-carted-row > button {
+  flex: none;
+  min-height: 44px;
+}
+
+.shopping-put-away {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.6rem;
+  padding: 0 0 0.8rem;
+}
+
+.shopping-put-away .row,
+.shopping-put-away .form-note {
+  margin: 0;
+}
+
+.shopping-put-away .form-note {
+  flex-basis: 100%;
+}
+
+.shopping-put-away select,
+.shopping-put-away input,
+.shopping-put-away button {
+  box-sizing: border-box;
+  height: 46px;
+}
+
+.shopping-put-away-figure input {
+  width: 6rem;
+}
+
+.shopping-why .form-note {
+  display: block;
 }
 
 /* Same `separate` as `.meal-table`, and for the same reason: each cell draws its own

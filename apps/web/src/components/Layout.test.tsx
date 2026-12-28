@@ -18,9 +18,9 @@ import { Layout } from './Layout.tsx'
 afterEach(cleanup)
 afterEach(onADesktop)
 
-const renderNav = (viewer: Viewer, api: LayoutApi = noBell) =>
+const renderNav = (viewer: Viewer, api: LayoutApi = noBell, showsPantry = true) =>
   render(
-    <InstallationProvider title="Sage Burner">
+    <InstallationProvider title="Sage Burner" showsPantry={showsPantry}>
       <ViewerProvider viewer={viewer}>
         <Layout api={api}>
           <p>the page</p>
@@ -184,7 +184,7 @@ describe('the menu at the edge of the bar', () => {
 
     return render(
       <LocationProvider>
-        <InstallationProvider title="Sage Burner">
+        <InstallationProvider title="Sage Burner" showsPantry>
           <ViewerProvider viewer={signedInAs('member')}>
             <Layout api={noBell}>
               <p>the page</p>
@@ -352,7 +352,7 @@ describe('the column of pages beside a wide page', () => {
 
     return render(
       <LocationProvider>
-        <InstallationProvider title="Sage Burner">
+        <InstallationProvider title="Sage Burner" showsPantry>
           <ViewerProvider viewer={signedInAs('member')}>
             <Layout api={noBell}>
               <p>the page</p>
@@ -365,6 +365,12 @@ describe('the column of pages beside a wide page', () => {
 
   afterEach(() => globalThis.localStorage.clear())
   afterEach(() => history.replaceState(null, '', startedAt))
+
+  it('leaves the pantry and the shopping list out while they are hidden', () => {
+    renderNav(signedInAs('member'), noBell, false)
+
+    expect(beside()).toEqual(ALL.filter((name) => name !== 'Pantry' && name !== 'Shopping list'))
+  })
 
   it('is there on load, carrying every page and not only the six', async () => {
     renderNav(signedInAs('member'), withTheMap)
@@ -576,7 +582,7 @@ describe('the burn selector', () => {
 
   const renderWithBurns = (burns: MyBurn[], select = () => undefined) =>
     render(
-      <InstallationProvider title="Sage Burner">
+      <InstallationProvider title="Sage Burner" showsPantry>
         <ViewerProvider viewer={signedInAs('member')}>
           <BurnProvider value={{ status: 'ready', burns, selected: burns[0], select }}>
             <Layout api={noBell}>

@@ -10,6 +10,7 @@ import type { ScheduleApi } from './Schedule.tsx'
 import { apiError } from '../api/client.ts'
 import { BurnProvider } from '../burn.tsx'
 import { NAMELESS } from '../components/PersonBadge.tsx'
+import { InstallationProvider } from '../installation.tsx'
 import { onADesktop, onAPhone } from '../testing/viewport.ts'
 import { ViewerProvider } from '../viewer.tsx'
 import { Schedule } from './Schedule.tsx'
@@ -95,7 +96,7 @@ const stub = (
   joinMealCrew: () => Promise.reject(new Error('joinMealCrew is not stubbed here')),
   leaveMealCrew: () => Promise.reject(new Error('leaveMealCrew is not stubbed here')),
   setMealIdea: () => Promise.reject(new Error('setMealIdea is not stubbed here')),
-  getPantry: () => Promise.resolve({ items: [] }),
+  getPantry: () => Promise.resolve({ items: [], grotti: null }),
   getMembers: () => Promise.resolve({ event: null, entries: [] }),
   addMealIngredient: () => Promise.reject(new Error('addMealIngredient is not stubbed here')),
   updateMealIngredient: () => Promise.reject(new Error('updateMealIngredient is not stubbed here')),
@@ -114,7 +115,9 @@ const renderPage = (api: ScheduleApi, viewer: Viewer = MEMBER, burn: MyBurn | nu
         <BurnProvider
           value={{ status: 'ready', burns: burn === null ? [] : [burn], selected: burn ?? undefined }}
         >
-          <Schedule api={api} />
+          <InstallationProvider showsPantry>
+            <Schedule api={api} />
+          </InstallationProvider>
         </BurnProvider>
       </ViewerProvider>
     </LocationProvider>,
@@ -1541,11 +1544,14 @@ describe('the ingredients of a sitting, in the panel', () => {
               counted_by_name: null,
               counted_at: null,
               need_more: null,
+              counts: [],
+              unchecked: false,
               withdrawn_at: null,
               created_at: '2026-07-01T00:00:00.000Z',
               allergies: [],
             },
           ],
+          grotti: null,
         }),
       ...over,
     })
@@ -1562,6 +1568,7 @@ describe('the ingredients of a sitting, in the panel', () => {
             amount: 1.2,
             bought: null,
             pantry: {
+              unchecked: false,
               places: [{ place_id: 'pl-2', name: 'Hallway', spot: 'bucket' }],
               stock_level: null,
               stock_amount: null,

@@ -775,3 +775,21 @@ export const stockLevelLabel = {
   some: 'Some',
   out: 'Out',
 } as const satisfies Record<StockLevel, string>
+
+export const grottiStates = ['choosing', 'moving', 'working'] as const
+export type GrottiState = (typeof grottiStates)[number]
+
+export const grottiMerges = ['keep_theirs', 'add_ours'] as const
+export type GrottiMerge = (typeof grottiMerges)[number]
+
+export const grottiTroubles = ['stopped', 'unreachable'] as const
+export type GrottiTrouble = (typeof grottiTroubles)[number]
+
+export const grottiOutcomes = ['connected', 'failed', 'missing-rights', 'refused'] as const
+export type GrottiOutcome = (typeof grottiOutcomes)[number]
+
+export const isGrottiOutcome = (value: string): value is GrottiOutcome =>
+  grottiOutcomes.some((outcome) => outcome === value)
+
+export const shoppingReasonKinds = ['added', 'need', 'recipe', 'total'] as const
+export type ShoppingReasonKind = (typeof shoppingReasonKinds)[number]

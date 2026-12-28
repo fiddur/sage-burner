@@ -8,6 +8,7 @@ import type { MealsApi } from './Meals.tsx'
 
 import { apiError } from '../api/client.ts'
 import { BurnProvider } from '../burn.tsx'
+import { InstallationProvider } from '../installation.tsx'
 import { ViewerProvider } from '../viewer.tsx'
 import { Meals } from './Meals.tsx'
 
@@ -60,6 +61,8 @@ const aThing = (over: Partial<EventPantryItem> = {}): EventPantryItem => ({
   counted_by_name: null,
   counted_at: null,
   need_more: null,
+  counts: [],
+  unchecked: false,
   withdrawn_at: null,
   created_at: '2026-07-01T00:00:00.000Z',
   allergies: [],
@@ -106,13 +109,15 @@ const stub = (
   ...over,
 })
 
-const renderPage = (api: MealsApi, burn: MyBurn | null = BURN) =>
+const renderPage = (api: MealsApi, burn: MyBurn | null = BURN, showsPantry = true) =>
   render(
     <ViewerProvider viewer={MEMBER}>
       <BurnProvider
         value={{ status: 'ready', burns: burn === null ? [] : [burn], selected: burn ?? undefined }}
       >
-        <Meals api={api} />
+        <InstallationProvider showsPantry={showsPantry}>
+          <Meals api={api} />
+        </InstallationProvider>
       </BurnProvider>
     </ViewerProvider>,
   )
@@ -236,6 +241,7 @@ describe('the meal plan', () => {
               amount: 1.2,
               bought: null,
               pantry: {
+                unchecked: false,
                 places: [{ place_id: 'pl-2', name: 'Hallway', spot: 'bucket' }],
                 stock_level: null,
                 stock_amount: null,
@@ -440,5 +446,16 @@ describe('what people want there', () => {
 
     expect(screen.getByRole('link', { name: 'bring list' }).getAttribute('href')).toBe('/bring?burn=e-1')
     expect(screen.getByRole('link', { name: 'pantry' }).getAttribute('href')).toBe('/pantry')
+  })
+})
+
+describe('while the pantry is hidden', () => {
+  it('keeps the hearts, and leads to neither the shopping list nor the pantry', async () => {
+    renderPage(stub(), BURN, false)
+
+    expect(await screen.findByText('Oatmeal')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Shopping list' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'pantry' })).toBeNull()
+    expect(screen.getByText(/it joins the pantry/)).toBeTruthy()
   })
 })

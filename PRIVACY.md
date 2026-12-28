@@ -98,6 +98,15 @@ public — so it is worth a thought before writing something in a description yo
 a stranger to read. If a link does get out, whoever organises the gathering can give the
 calendar a new address, which stops the old one.
 
+# The pantry and the shopping lists
+
+If the organisers have connected Grotti, the pantry and the shopping lists are kept there. It is
+another app, on a server the organisers have chosen, and the people in the household it belongs to
+can see what is in it. It is told what the sittings need, how many want a thing, and what is at
+home. **When you count something, tick it off, put it away or ask for more of it, your name goes
+with it**, as it is shown here, and an id that stands for your account. The same goes for what you had counted before Grotti was
+connected. Who wants what, who is coming and what anybody cannot eat is never sent.
+
 # Notifications and email
 
 If you turn on notifications, the browser you turned them on in is registered with whatever

@@ -11,6 +11,10 @@ are what turns that list into amounts (#807) and what the allergy warning reads
 writing by hand into a row of the pantry (#815). Together they are what
 [#804](https://github.com/fiddur/sage-burner/issues/804) calls food.
 
+**Things, rooms, counts and lists are kept in Grotti** once an admin has connected it, and the
+pages below are hidden until then; [grotti.md](./grotti.md) has all of that and says where
+it changes what is written here. The rest of this page is why the pantry looks the way it does.
+
 [← back to the README](../README.md)
 
 ## The pantry belongs to no burn
@@ -125,7 +129,8 @@ be sorted into rooms by the software, and losing it would be losing the only rec
 of where the thing is; an empty extra room in every installation that never used the
 column would be furniture nobody asked for.
 
-**Stock stays per thing, not per place.** A count is about the sack, and "some,
+**Stock stays per thing, not per place**, unless Grotti keeps the pantry, which counts each
+room. A count is about the sack, and "some,
 about 2 kg" summed across a bucket and a shelf is what the buyer wants; asking for a
 count per room would be asking the same question four times and getting three
 guesses. The same goes for the need-more flag and the hearts: they are about the
@@ -144,8 +149,9 @@ the room follows it.
 under `requireApproved`, beside counting rather than beside the catalogue. Somebody
 moving a bucket from the hallway to the cellar is reporting a fact about the house,
 exactly as counting is; waiting for an admin would mean the page goes stale the first
-afternoon somebody tidies. What is on the list stays admin's, so the add and the pen
-take the rooms too and an unknown room there is a 400 rather than a dropped id.
+afternoon somebody tidies. What is on the list stays admin's, so the add takes the rooms
+too and an unknown room there is a 400 rather than a dropped id. The pen writes each room
+by itself, and names the room a thing leaves for another so that its count goes along.
 
 **The walk is sorted by spot, naturally**, `bySpot` in `packages/shared/src/pantry.ts`:
 "B" before "C", "R2" before "R10", and **the boxless last** because they are the ones
@@ -491,6 +497,10 @@ place and the waiting list. The page renders what it returns and decides nothing
 which is what lets every rule below be a test rather than a claim about a
 component.
 
+**This is the list of a burn with no list in Grotti.** Where it has one, Grotti adds up what
+the sittings need and takes away what is at home, and the page shows what it says. The
+headcount, "Buying for" and the rounding below hold for both.
+
 **The headcount is per day.** People arrive on the Friday and leave on the Sunday,
 so a Friday dinner and a Saturday dinner are not the same number of mouths.
 `headcountOn` counts the attendances that have a place (`withPlaces`, the same
@@ -502,8 +512,9 @@ either way; a stay with no dates on it is the whole burn.
 **"Buying for [n]" is where the margin goes.** Left empty, each sitting counts the
 people there that day. A number replaces that for every sitting at once — for the
 guests who never filled anything in, for the second helpings, for the buyer who
-would rather come home with too much. It is not stored: it is a knob on the page
-for the hour somebody is in the shop, not a decision about the burn.
+would rather come home with too much. It is stored on the burn, in `event_shopping`: what
+each sitting needs is sent to Grotti, so two people with a number of their own each would be
+asking for two lists.
 
 **Then the arithmetic.** `scaled` takes an amount from what it feeds to who is
 there, the sum over sittings is what the burn `need`s, what the pantry says is in

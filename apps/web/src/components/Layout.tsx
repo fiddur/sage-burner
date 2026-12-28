@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact'
 
-import { apiRoutes } from '@sage-burner/shared'
+import { apiRoutes, pantryPage } from '@sage-burner/shared'
 import { useLocation } from 'preact-iso'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 
@@ -8,7 +8,7 @@ import type { ApiClient } from '../api/client.ts'
 import type { BellApi } from './NotificationBell.tsx'
 
 import { useBurns } from '../burn.tsx'
-import { useInstallationTitle } from '../installation.tsx'
+import { useInstallationTitle, useShowsPantry } from '../installation.tsx'
 import { useLoad } from '../load.ts'
 import { useSidebar } from '../sidebar.ts'
 import { isAdmin, isApproved, useViewer } from '../viewer.tsx'
@@ -23,6 +23,7 @@ export interface NavPage {
   label: string
   icon: string
   away?: boolean
+  fromGrotti?: boolean
 }
 
 const memberPages: readonly NavPage[] = [
@@ -39,8 +40,8 @@ const menuPages: readonly NavPage[] = [
   { href: '/rides', label: 'Rideshares', icon: '🛻' },
   { href: '/bring', label: 'Bring list', icon: '🎁' },
   { href: '/build', label: 'Build', icon: '🔨' },
-  { href: '/pantry', label: 'Pantry', icon: '🧺' },
-  { href: '/shopping', label: 'Shopping list', icon: '🛒' },
+  { href: pantryPage(), label: 'Pantry', icon: '🧺', fromGrotti: true },
+  { href: '/shopping', label: 'Shopping list', icon: '🛒', fromGrotti: true },
   { href: '/meetings', label: 'Meetings', icon: '🗣️' },
 ]
 
@@ -51,6 +52,7 @@ export const Layout = ({ api, children }: { api: LayoutApi; children: ComponentC
   const { burns, selected, select } = useBurns()
   const title = useInstallationTitle()
   const phone = usePhone()
+  const showsPantry = useShowsPantry()
 
   const approved = isApproved(viewer)
   const pages = approved ? memberPages : []
@@ -65,7 +67,8 @@ export const Layout = ({ api, children }: { api: LayoutApi; children: ComponentC
   const opener = useRef<HTMLButtonElement>(null)
   const [handingBack, setHandingBack] = useState(false)
 
-  const everyPage = approved ? [...memberPages, ...withMap(menuPages, mapUrl)] : []
+  const offered = menuPages.filter((page) => showsPantry || page.fromGrotti !== true)
+  const everyPage = approved ? [...memberPages, ...withMap(offered, mapUrl)] : []
   const aside = !phone && everyPage.length > 0 && !sidebar.hidden
 
   useLayoutEffect(() => {

@@ -12,6 +12,8 @@ import type { GuardDeps } from './auth/guards.ts'
 import type { Bound } from './auth/throttle.ts'
 import type { Config } from './config.ts'
 import type { Database } from './db/index.ts'
+import type { GrottiHttp } from './grotti/http.ts'
+import type { Grotti } from './grotti/service.ts'
 import type { Send } from './mail/mail.ts'
 import type { EmailQueue } from './mail/queue.ts'
 import type { OAuthCalls } from './oauth/client.ts'
@@ -33,6 +35,11 @@ import {
 import { readSessionCookie, viewerFor } from './auth/viewer.ts'
 import { refuseEnvelopeStrippers } from './envelope.ts'
 import { clientErrorHandler, frameworkErrorHandler, registerErrorHandler } from './errors.ts'
+import { applyThings } from './grotti/copy.ts'
+import { httpsGrotti } from './grotti/http.ts'
+import { movePantry } from './grotti/move.ts'
+import { createGrotti } from './grotti/service.ts'
+import { syncPantry } from './grotti/sync.ts'
 import { sendError } from './http.ts'
 import { requestSerializer } from './logging.ts'
 import { emailChannel } from './mail/channel.ts'
@@ -58,6 +65,7 @@ import { registerEventOptionRoutes } from './routes/event-options.ts'
 import { registerEventRoutes } from './routes/events.ts'
 import { registerFaqRoutes } from './routes/faq.ts'
 import { registerFeedRoutes } from './routes/feed.ts'
+import { registerGrottiRoutes } from './routes/grotti.ts'
 import { registerImageBodyParser } from './routes/image-body.ts'
 import { registerImageRoutes } from './routes/images.ts'
 import { registerInstallationRoutes } from './routes/installation.ts'
@@ -86,6 +94,7 @@ import { registerRideRoutes } from './routes/rides.ts'
 import { registerRosterRoutes } from './routes/roster.ts'
 import { registerScheduleRoutes } from './routes/schedule.ts'
 import { registerSessionRoutes } from './routes/sessions.ts'
+import { registerShoppingRoutes } from './routes/shopping.ts'
 import { registerSongCategoryRoutes } from './routes/song-categories.ts'
 import { registerSongRoutes } from './routes/songs.ts'
 import { registerSpecialBuyRoutes } from './routes/special-buys.ts'
@@ -102,6 +111,7 @@ export interface AppDeps {
   mintKeys?: () => VapidKeys
   send?: Send
   oauth?: OAuthCalls
+  grotti?: GrottiHttp
   defer?: EmailQueue['defer']
   gate?: Gate
   bounds?: {
@@ -228,6 +238,28 @@ const registerSessionSlideHook = (app: FastifyInstance, deps: { sessions: Sessio
   })
 }
 
+const startGrotti = (
+  app: FastifyInstance,
+  { db, now, http = httpsGrotti }: { db: Database; now: () => Date; http?: GrottiHttp },
+): { grotti: Grotti; http: GrottiHttp } => {
+  const grotti = createGrotti({
+    db,
+    http,
+    now,
+    log: (trouble, doing) => app.log.warn(trouble, doing),
+    pantry: { sync: syncPantry, move: movePantry, apply: applyThings },
+  })
+  app.decorate('grotti', grotti)
+
+  app.addHook('onResponse', async (request, reply) => {
+    if (request.method === 'GET' || request.method === 'HEAD' || reply.statusCode >= 400) return
+    if (isApiRequest(request.routeOptions.url ?? '')) grotti.soon()
+  })
+  app.addHook('onClose', async () => await grotti.close())
+
+  return { grotti, http }
+}
+
 const registerAdminPrefixGuard = (app: FastifyInstance, deps: GuardDeps) => {
   const { requireAdmin } = createGuards(deps)
 
@@ -249,6 +281,7 @@ export const createApp = async ({
   mintKeys = generateVAPIDKeys,
   send = sendWithSmtp,
   oauth = httpsOAuth,
+  grotti: grottiHttp,
   defer,
   hash,
   now = () => new Date(),
@@ -293,6 +326,8 @@ export const createApp = async ({
   registerAdminPrefixGuard(app, { db, sessions })
   registerActivityHook(app, { db, sessions, now })
   registerSessionSlideHook(app, { sessions, config })
+
+  const { grotti, http } = startGrotti(app, { db, now, http: grottiHttp })
 
   const push = { db, deliver, now, mintKeys }
 
@@ -393,9 +428,11 @@ export const createApp = async ({
   registerFaqRoutes(app, { db, sessions, now, notify: tellAccount })
   registerFeedRoutes(app, { db, sessions })
   registerSessionRoutes(app, { db, sessions, now, notify: tellAccount })
-  registerPantryRoutes(app, { db, sessions, now })
-  registerPantryPlaceRoutes(app, { db, sessions })
+  registerPantryRoutes(app, { db, sessions, now, grotti: grotti.link })
+  registerPantryPlaceRoutes(app, { db, sessions, grotti: grotti.link })
   registerSpecialBuyRoutes(app, { db, sessions, now })
+  registerGrottiRoutes(app, { db, sessions, now, config, http, grotti })
+  registerShoppingRoutes(app, { db, sessions, now, grotti })
   registerSongRoutes(app, { db, sessions, now, notify: tellAccount })
   registerSongCategoryRoutes(app, { db, sessions })
   registerThreadRoutes(app, { db, sessions, now, notify: tellAccount })
@@ -454,5 +491,6 @@ declare module 'fastify' {
   interface FastifyInstance {
     db: Database
     config: Config
+    grotti: Grotti
   }
 }

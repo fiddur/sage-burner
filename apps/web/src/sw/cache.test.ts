@@ -7,6 +7,9 @@ import {
   CACHED_AT,
   cachedAt,
   cacheFor,
+  createReads,
+  isOutdated,
+  isSigningOut,
   planFor,
   SHELL_CACHE,
   stamped,
@@ -93,6 +96,97 @@ describe('what the worker does with a request', () => {
 
 const answered = (contentType: string, init: { status?: number } = {}) =>
   new Response('body', { status: init.status ?? 200, headers: { 'content-type': contentType } })
+
+const UNUSED = {
+  add: async () => undefined,
+  addAll: async () => undefined,
+  delete: async () => false,
+  keys: async () => [],
+  match: async () => undefined,
+  matchAll: async () => [],
+}
+
+describe('signing out', () => {
+  const { method, path } = apiRoutes.logout
+  const url = `${ORIGIN}${path()}`
+
+  it('is known by its request, whichever version of the page sends it', () => {
+    expect(isSigningOut({ method, url }, ORIGIN)).toBe(true)
+    expect(isSigningOut({ method: 'GET', url }, ORIGIN)).toBe(false)
+    expect(isSigningOut({ method, url: `${ORIGIN}${apiRoutes.login.path()}` }, ORIGIN)).toBe(false)
+    expect(isSigningOut({ method, url: `https://elsewhere.example${path()}` }, ORIGIN)).toBe(false)
+  })
+
+  const LATE = '/api/pantry'
+
+  const kept = (...names: string[]) => {
+    const caches = new Map(names.map((name) => [name, new Map<string, Response>()]))
+    let whilePutting = async (): Promise<void> => undefined
+    const reads = createReads({
+      keys: async () => [...caches.keys()],
+      delete: async (name) => caches.delete(name),
+      open: async (name) => {
+        const cache = caches.get(name) ?? new Map<string, Response>()
+        caches.set(name, cache)
+
+        return {
+          ...UNUSED,
+          put: async (key, response) => {
+            cache.set(String(key), response)
+            await whilePutting()
+          },
+        }
+      },
+    })
+
+    return {
+      reads,
+      names: () => [...caches.keys()],
+      pages: () => [...(caches.get(API_CACHE)?.keys() ?? [])],
+      whilePutting: (does: () => Promise<void>) => {
+        whilePutting = does
+      },
+    }
+  }
+
+  it('drops everything read from the API, also by an earlier version, and nothing else', async () => {
+    const { names, reads } = kept(API_CACHE, 'sage-burner-api-v1', SHELL_CACHE, 'another-app-v1')
+    await reads.signOut()
+
+    expect(names()).toEqual([SHELL_CACHE, 'another-app-v1'])
+  })
+
+  it('keeps a read of whoever is signed in, and none that was asked for before signing out', async () => {
+    const { pages, reads } = kept()
+    const before = reads.session()
+    await reads.keep(before, '/api/meals', answered('application/json'))
+    expect(pages()).toEqual(['/api/meals'])
+
+    await reads.signOut()
+    await reads.keep(before, LATE, answered('application/json'))
+    expect(pages()).toEqual([])
+
+    await reads.keep(reads.session(), LATE, answered('application/json'))
+    expect(pages()).toEqual([LATE])
+  })
+
+  it('takes back a read that was being kept while somebody signed out', async () => {
+    const { pages, reads, whilePutting } = kept()
+    whilePutting(async () => {
+      void reads.signOut()
+    })
+    await reads.keep(reads.session(), LATE, answered('application/json'))
+
+    expect(pages()).toEqual([])
+  })
+})
+
+describe('what an earlier version kept', () => {
+  it('is dropped when it was read from the API, and nothing else is', () => {
+    expect(isOutdated('sage-burner-api-v1')).toBe(true)
+    expect([API_CACHE, SHELL_CACHE, 'another-app-v1'].filter(isOutdated)).toEqual([])
+  })
+})
 
 describe('what is worth keeping', () => {
   it('refuses a navigation that did not answer with the app', () => {

@@ -32,7 +32,7 @@ export const useLoad = <T>(
     live = false,
     remember,
   }: { enabled?: boolean; fallback?: string; key?: string; live?: boolean; remember?: string },
-): { loaded: Loaded<T>; refreshing: boolean; reload: () => Promise<void> } => {
+): { loaded: Loaded<T>; refreshing: boolean; refresh: () => void; reload: () => Promise<void> } => {
   const remembered = useRemembered()
   const shown = useShown()
   const signedIn = useViewer().status === 'signed-in'
@@ -101,13 +101,13 @@ export const useLoad = <T>(
     }
   }, [enabled, attempt, at, key, fallback, remembered, shown, signedIn])
 
+  const refresh = useCallback(() => {
+    if (globalThis.document?.visibilityState === 'hidden') return
+    setAttempt(({ count }) => ({ count: count + 1, quiet: true }))
+  }, [])
+
   useEffect(() => {
     if (!live || !enabled) return undefined
-
-    const refresh = () => {
-      if (globalThis.document?.visibilityState === 'hidden') return
-      setAttempt(({ count }) => ({ count: count + 1, quiet: true }))
-    }
 
     const timer = setInterval(refresh, REVALIDATE_EVERY_MS)
     globalThis.addEventListener('visibilitychange', refresh)
@@ -118,11 +118,12 @@ export const useLoad = <T>(
       globalThis.removeEventListener('visibilitychange', refresh)
       globalThis.removeEventListener('focus', refresh)
     }
-  }, [live, enabled])
+  }, [live, enabled, refresh])
 
   return {
     loaded,
     refreshing: fetching && loaded.status === 'ready',
+    refresh,
     reload: useCallback(
       () =>
         new Promise<void>((resolve) => {
@@ -186,8 +187,8 @@ export const useLoadInto = <T>(
   fetcher: (signal: AbortSignal) => Promise<T>,
   seed: (data: T) => void,
   options: { enabled?: boolean; fallback?: string; key?: string },
-): { loaded: Loaded<T>; refreshing: boolean; reload: () => Promise<void> } => {
-  const { loaded, refreshing, reload } = useLoad(fetcher, options)
+): { loaded: Loaded<T>; refreshing: boolean; refresh: () => void; reload: () => Promise<void> } => {
+  const { loaded, refreshing, refresh, reload } = useLoad(fetcher, options)
   const latest = useRef(seed)
   latest.current = seed
 
@@ -195,5 +196,5 @@ export const useLoadInto = <T>(
     if (loaded.status === 'ready') latest.current(loaded.data)
   }, [loaded])
 
-  return { loaded, refreshing, reload }
+  return { loaded, refreshing, refresh, reload }
 }

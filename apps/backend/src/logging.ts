@@ -10,10 +10,14 @@ const CARRIES_A_TOKEN: readonly string[] = [
   prefixOf(INVITE_PATTERN),
 ]
 
+const ASKED_WITH_A_CODE = apiRoutes.finishGrotti.path()
+
 export const REDACTED = '[redacted]'
 
 export const maskedUrl = (url: string): string => {
   const [path = url, ...rest] = url.split('?')
+
+  if (path === ASKED_WITH_A_CODE) return path
 
   for (const prefix of CARRIES_A_TOKEN) {
     if (!path.startsWith(prefix)) continue

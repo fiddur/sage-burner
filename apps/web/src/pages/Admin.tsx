@@ -1,6 +1,6 @@
 import type { AccountRole, AdminAccount } from '@sage-burner/shared'
 
-import { accountRoles, adminAccountPage } from '@sage-burner/shared'
+import { accountRoles, adminAccountPage, adminGrottiPage } from '@sage-burner/shared'
 
 import type { ApiClient } from '../api/client.ts'
 
@@ -8,6 +8,7 @@ import { isApiError } from '../api/client.ts'
 import { ErrorText } from '../components/ErrorText.tsx'
 import { GuardedPage } from '../components/GuardedPage.tsx'
 import { Table } from '../components/Table.tsx'
+import { useShowsPantry } from '../installation.tsx'
 import { errorMessage, useAction, useLoad } from '../load.ts'
 import { isAdmin, useViewer } from '../viewer.tsx'
 
@@ -19,6 +20,7 @@ const withRole = (roles: readonly AccountRole[], role: AccountRole, held: boolea
 export const Admin = ({ api }: { api: AdminApi }) => {
   const viewer = useViewer()
   const admin = isAdmin(viewer)
+  const showsPantry = useShowsPantry()
 
   const { loaded: roster, reload } = useLoad((signal) => api.getAdminAccounts(signal), {
     enabled: admin,
@@ -66,8 +68,13 @@ export const Admin = ({ api }: { api: AdminApi }) => {
         <a href="/admin/allergies">Allergy list</a>
       </p>
       <p>
-        <a href="/admin/pantry-places">Pantry places</a>
+        <a href={adminGrottiPage()}>Grotti</a>
       </p>
+      {showsPantry && (
+        <p>
+          <a href="/admin/pantry-places">Pantry places</a>
+        </p>
+      )}
       <p>
         <a href="/admin/song-categories">Song categories</a>
       </p>

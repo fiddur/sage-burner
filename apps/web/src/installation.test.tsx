@@ -1,9 +1,16 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/preact'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { AppApi } from './app.tsx'
 
-import { FetchedInstallationProvider, InstallationProvider, useInstallationTitle } from './installation.tsx'
+import {
+  FetchedInstallationProvider,
+  InstallationProvider,
+  useInstallationTitle,
+  useSetShowsPantry,
+  useShowsPantry,
+  useWhyNoPantry,
+} from './installation.tsx'
 
 const SHELL_TITLE = 'Sage Burner'
 
@@ -43,6 +50,7 @@ describe('FetchedInstallationProvider', () => {
             sends_email: false,
             knows_own_address: true,
             social_logins: [],
+            shows_pantry: false,
           },
         }),
       ),
@@ -62,6 +70,7 @@ describe('FetchedInstallationProvider', () => {
             sends_email: false,
             knows_own_address: true,
             social_logins: [],
+            shows_pantry: false,
           },
         }),
       ),
@@ -102,5 +111,62 @@ describe('InstallationProvider', () => {
 
     expect(shown()).toBe('The Burning Sage')
     expect(document.title).toBe('The Burning Sage')
+  })
+})
+
+describe('whether the pantry is shown', () => {
+  const Pantry = () => {
+    const setShowsPantry = useSetShowsPantry()
+
+    return (
+      <button type="button" onClick={() => setShowsPantry(true)}>
+        {useShowsPantry() ? 'shown' : useWhyNoPantry()}
+      </button>
+    )
+  }
+
+  const renderPantry = (getInstallation: AppApi['getInstallation']) =>
+    render(
+      <FetchedInstallationProvider api={{ getInstallation }}>
+        <Pantry />
+      </FetchedInstallationProvider>,
+    )
+
+  const answering = (shows_pantry: boolean) => () =>
+    Promise.resolve({
+      installation: {
+        title: 'The Burning Sage',
+        banner_updated_at: null,
+        icon_updated_at: null,
+        sends_email: false,
+        knows_own_address: true,
+        social_logins: [],
+        shows_pantry,
+      },
+    })
+
+  it('is not, until the installation has said so', async () => {
+    renderPantry(answering(true))
+
+    expect(screen.getByRole('button').textContent).toBe('loading')
+    await waitFor(() => expect(screen.getByRole('button').textContent).toBe('shown'))
+  })
+
+  it('tells not connected apart from not reached', async () => {
+    renderPantry(answering(false))
+    await waitFor(() => expect(screen.getByRole('button').textContent).toBe('not-connected'))
+    cleanup()
+
+    renderPantry(() => Promise.reject(new TypeError('Failed to fetch')))
+    await waitFor(() => expect(screen.getByRole('button').textContent).toBe('unreachable'))
+  })
+
+  it('takes a new answer from the page that connected it', async () => {
+    renderPantry(answering(false))
+    await waitFor(() => expect(screen.getByRole('button').textContent).toBe('not-connected'))
+
+    fireEvent.click(screen.getByRole('button'))
+
+    expect(screen.getByRole('button').textContent).toBe('shown')
   })
 })
