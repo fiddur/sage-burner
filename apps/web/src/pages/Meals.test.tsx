@@ -386,6 +386,7 @@ describe('what people want there', () => {
     expect(await screen.findByRole('heading', { name: 'What do you want for breakfast?' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Snacks' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Around the house' })).toBeTruthy()
+    expect(screen.getAllByText(/A heart says you want it there/)).toHaveLength(1)
     expect(screen.getByText('Dates')).toBeTruthy()
     expect(screen.queryByText('Rice')).toBeNull()
   })
@@ -398,6 +399,7 @@ describe('what people want there', () => {
     expect(await screen.findByRole('heading', { name: 'Snacks' })).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'What do you want for breakfast?' })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Around the house' })).toBeNull()
+    expect(screen.getAllByText(/A heart says you want it there/)).toHaveLength(1)
   })
 
   it('asks for nothing when the pantry is empty, and says where to ask', async () => {
@@ -405,6 +407,7 @@ describe('what people want there', () => {
 
     expect(await screen.findByRole('link', { name: 'bring list' })).toBeTruthy()
     expect(document.querySelectorAll('.wanted-list')).toHaveLength(0)
+    expect(screen.queryByText(/A heart says you want it there/)).toBeNull()
   })
 
   it('puts what most people want at the top of its section', async () => {

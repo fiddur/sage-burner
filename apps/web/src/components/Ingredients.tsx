@@ -17,7 +17,7 @@ import {
   profilePage,
   whereSaid,
 } from '@sage-burner/shared'
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 
 import { useShowsPantry } from '../installation.tsx'
 import { IconButton } from './IconButton.tsx'
@@ -51,6 +51,13 @@ const amountOf = (text: string): number | null | undefined => {
 }
 
 const shown = (amount: number | null): string => (amount === null ? '' : String(amount))
+
+const useTypedOver = (saved: string) => {
+  const [typed, setTyped] = useState<string | undefined>(undefined)
+  useEffect(() => setTyped(undefined), [saved])
+
+  return [typed, setTyped] as const
+}
 
 const idOf = (tag: AllergyTag): string => tag.id
 
@@ -132,10 +139,12 @@ const Serves = ({
   busy: boolean
   onServes: (serves: number) => void
 }) => {
-  const [draft, setDraft] = useState(String(meal.serves))
+  const [typed, setTyped] = useTypedOver(String(meal.serves))
 
   const save = () => {
-    const serves = Number(draft)
+    if (typed === undefined) return
+
+    const serves = Number(typed)
     if (Number.isInteger(serves) && serves >= 1 && serves !== meal.serves) onServes(serves)
   }
 
@@ -149,8 +158,8 @@ const Serves = ({
         inputMode="numeric"
         aria-label={`How many ${meal.label} feeds`}
         disabled={busy}
-        value={draft}
-        onInput={(typing) => setDraft(typing.currentTarget.value)}
+        value={typed ?? String(meal.serves)}
+        onInput={(typing) => setTyped(typing.currentTarget.value)}
         onBlur={save}
         onKeyDown={(press) => {
           if (press.key === 'Enter') press.currentTarget.blur()
@@ -184,10 +193,12 @@ const Row = ({
   onAmount: (id: string, amount: number | null) => void
   onRemove: (id: string) => void
 }) => {
-  const [draft, setDraft] = useState(shown(line.amount))
+  const [typed, setTyped] = useTypedOver(`${shown(line.amount)} ${line.unit}`)
 
   const save = () => {
-    const amount = amountOf(draft)
+    if (typed === undefined) return
+
+    const amount = amountOf(typed)
     if (amount !== undefined && amount !== line.amount) onAmount(line.id, amount)
   }
 
@@ -220,8 +231,8 @@ const Row = ({
         class="ingredient-amount"
         aria-label={`Amount of ${line.name}`}
         disabled={busy}
-        value={draft}
-        onInput={(typing) => setDraft(typing.currentTarget.value)}
+        value={typed ?? shown(line.amount)}
+        onInput={(typing) => setTyped(typing.currentTarget.value)}
         onBlur={save}
         onKeyDown={(press) => {
           if (press.key === 'Enter') press.currentTarget.blur()

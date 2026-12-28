@@ -443,11 +443,11 @@ const Wanted = ({
       {wantedSections
         .map((section) => ({ ...section, things: items.filter(({ kind }) => kind === section.kind) }))
         .filter(({ things }) => things.length > 0)
-        .map(({ kind, heading, things }) => (
+        .map(({ kind, heading, things }, at) => (
           <section key={kind}>
             <h2>{heading}</h2>
 
-            {kind === 'breakfast' && (
+            {at === 0 && (
               <p class="form-note">A heart says you want it there. The one shopping sees how many.</p>
             )}
 

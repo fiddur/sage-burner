@@ -1,6 +1,6 @@
 import type { Eater, Meal, MealIngredient, PantryItem } from '@sage-burner/shared'
 
-import { cleanup, fireEvent, render, screen } from '@testing-library/preact'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { IngredientsProps } from './Ingredients.tsx'
@@ -86,14 +86,17 @@ const show = (over: Partial<IngredientsProps> = {}, showsPantry = true) => {
     ...over,
   }
 
-  render(
+  const page = (now: IngredientsProps) => (
     <InstallationProvider showsPantry={showsPantry}>
-      <Ingredients {...props} />
-    </InstallationProvider>,
+      <Ingredients {...now} />
+    </InstallationProvider>
   )
+  const { rerender } = render(page(props))
 
-  return props
+  return { refresh: (now: Partial<IngredientsProps>) => rerender(page({ ...props, ...now })) }
 }
+
+const valueOf = (label: string) => screen.getByLabelText<HTMLInputElement>(label).value
 
 describe('how many the sitting feeds', () => {
   it('says what the shopping list will do with the number', () => {
@@ -125,6 +128,16 @@ describe('how many the sitting feeds', () => {
 
     fireEvent.blur(screen.getByLabelText('How many Dinner feeds'))
 
+    expect(onServes).not.toHaveBeenCalled()
+  })
+
+  it('follows a number that somebody else changed, and does not put the old one back', () => {
+    const onServes = vi.fn()
+    const { refresh } = show({ onServes })
+    refresh({ meal: aMeal({ serves: 12 }) })
+
+    expect(valueOf('How many Dinner feeds')).toBe('12')
+    fireEvent.blur(screen.getByLabelText('How many Dinner feeds'))
     expect(onServes).not.toHaveBeenCalled()
   })
 })
@@ -200,6 +213,42 @@ describe('the lines of a sitting', () => {
     fireEvent.blur(field)
 
     expect(onAmount).toHaveBeenCalledWith('i-1', null)
+  })
+
+  it.each([
+    ['the thing got another unit', { amount: 1200, unit: 'g' }, '1200'],
+    ['somebody else changed it', { amount: 3 }, '3'],
+    ['it is to taste now', { amount: null }, ''],
+  ])('follows the line when %s, and does not put the old amount back', (_why, now, value) => {
+    const onAmount = vi.fn()
+    const { refresh } = show({ meal: aMeal({ ingredients: [line()] }), onAmount })
+    refresh({ meal: aMeal({ ingredients: [line(now)] }) })
+
+    expect(valueOf('Amount of Rice, basmati')).toBe(value)
+    fireEvent.blur(screen.getByLabelText('Amount of Rice, basmati'))
+    expect(onAmount).not.toHaveBeenCalled()
+  })
+
+  it('lets go of what was typed when the unit changes meanwhile, since it was typed in the old one', async () => {
+    const onAmount = vi.fn()
+    const { refresh } = show({ meal: aMeal({ ingredients: [line()] }), onAmount })
+    fireEvent.input(screen.getByLabelText('Amount of Rice, basmati'), { target: { value: '2' } })
+    refresh({ meal: aMeal({ ingredients: [line({ unit: 'jars' })] }) })
+
+    await waitFor(() => expect(valueOf('Amount of Rice, basmati')).toBe('1.2'))
+    fireEvent.blur(screen.getByLabelText('Amount of Rice, basmati'))
+    expect(onAmount).not.toHaveBeenCalled()
+  })
+
+  it('keeps what is being typed while the page is read again and the line is as it was', () => {
+    const onAmount = vi.fn()
+    const { refresh } = show({ meal: aMeal({ ingredients: [line()] }), onAmount })
+    fireEvent.input(screen.getByLabelText('Amount of Rice, basmati'), { target: { value: '2' } })
+    refresh({ meal: aMeal({ ingredients: [line()] }) })
+
+    expect(valueOf('Amount of Rice, basmati')).toBe('2')
+    fireEvent.blur(screen.getByLabelText('Amount of Rice, basmati'))
+    expect(onAmount).toHaveBeenCalledWith('i-1', 2)
   })
 
   it('saves nothing for an amount nobody changed, or one that is not a number', () => {
