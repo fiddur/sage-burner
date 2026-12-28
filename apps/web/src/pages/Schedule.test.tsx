@@ -1297,6 +1297,43 @@ describe('the kitchen', () => {
     expect(within(panel).getByLabelText('Food idea for Dinner')).toHaveProperty('value', 'Vegan bolognese')
   })
 
+  it('follows a food idea and a name that somebody else changed while the meal is open', async () => {
+    const setMealIdea = vi.fn<ScheduleApi['setMealIdea']>(() => Promise.resolve({ meal: aMeal() }))
+    const getMeals = vi
+      .fn<ScheduleApi['getMeals']>()
+      .mockResolvedValue({
+        intro_markdown: '',
+        slots: [],
+        meals: [aMeal({ label: 'Late dinner', food_idea: 'Soup' })],
+      })
+      .mockResolvedValueOnce({ intro_markdown: '', slots: [], meals: [aMeal({ food_idea: 'Dal' })] })
+    renderPage(stub({ getMeals, setMealIdea }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Cooking · Dinner' }))
+    expect(await screen.findByLabelText('Food idea for Dinner')).toHaveProperty('value', 'Dal')
+    globalThis.dispatchEvent(new Event('focus'))
+
+    const field = await screen.findByLabelText('Food idea for Late dinner')
+    expect(field).toHaveProperty('value', 'Soup')
+    fireEvent.blur(field)
+    expect(setMealIdea).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rename Late dinner' }))
+    expect(screen.getByLabelText('Name of Late dinner')).toHaveProperty('value', 'Late dinner')
+  })
+
+  it('saves a food idea typed in the open meal when the field is left', async () => {
+    const setMealIdea = vi.fn<ScheduleApi['setMealIdea']>(() => Promise.resolve({ meal: aMeal() }))
+    renderPage(withMeals([aMeal()], { setMealIdea }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Cooking · Dinner' }))
+
+    const field = await screen.findByLabelText('Food idea for Dinner')
+    fireEvent.input(field, { target: { value: 'Dal' } })
+    expect(setMealIdea).not.toHaveBeenCalled()
+    fireEvent.blur(field)
+
+    await waitFor(() => expect(setMealIdea).toHaveBeenCalledWith('m-1', { food_idea: 'Dal' }))
+  })
+
   it('names that meal in the query, and Back closes it', async () => {
     const meal = aMeal()
     renderPage(withMeals([meal]))

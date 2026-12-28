@@ -17,9 +17,10 @@ import {
   profilePage,
   whereSaid,
 } from '@sage-burner/shared'
-import { useEffect, useState } from 'preact/hooks'
+import { useState } from 'preact/hooks'
 
 import { useShowsPantry } from '../installation.tsx'
+import { useTypedOver } from '../typed-over.ts'
 import { IconButton } from './IconButton.tsx'
 import { PantryNote } from './PantryNote.tsx'
 import { NAMELESS } from './PersonBadge.tsx'
@@ -51,13 +52,6 @@ const amountOf = (text: string): number | null | undefined => {
 }
 
 const shown = (amount: number | null): string => (amount === null ? '' : String(amount))
-
-const useTypedOver = (saved: string) => {
-  const [typed, setTyped] = useState<string | undefined>(undefined)
-  useEffect(() => setTyped(undefined), [saved])
-
-  return [typed, setTyped] as const
-}
 
 const idOf = (tag: AllergyTag): string => tag.id
 

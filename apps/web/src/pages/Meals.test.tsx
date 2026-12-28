@@ -219,6 +219,23 @@ describe('the meal plan', () => {
     await waitFor(() => expect(setMealIdea).toHaveBeenCalledWith('m-1', { food_idea: 'Vegan bolognese' }))
   })
 
+  it('follows a food idea that somebody else changed, and does not put the old one back', async () => {
+    const setMealIdea = vi.fn<MealsApi['setMealIdea']>(() => Promise.resolve({ meal: aMeal() }))
+    const getMeals = vi
+      .fn<MealsApi['getMeals']>()
+      .mockResolvedValue({ intro_markdown: '', slots: [], meals: [aMeal({ food_idea: 'Soup' })] })
+      .mockResolvedValueOnce({ intro_markdown: '', slots: [], meals: [aMeal({ food_idea: 'Dal' })] })
+    renderPage(stub({ getMeals, setMealIdea }))
+
+    const field = await screen.findByLabelText('Food idea for Dinner on 2026-08-01')
+    expect(field).toHaveProperty('value', 'Dal')
+    globalThis.dispatchEvent(new Event('focus'))
+
+    await waitFor(() => expect(field).toHaveProperty('value', 'Soup'))
+    fireEvent.blur(field)
+    expect(setMealIdea).not.toHaveBeenCalled()
+  })
+
   it('leads to the sitting itself, where what it takes is written', async () => {
     renderPage(stub({}, [aMeal()]))
 

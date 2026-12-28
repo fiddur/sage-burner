@@ -37,6 +37,7 @@ import { joinFirst, joinLink } from '../joining.ts'
 import { useAction, useLoad } from '../load.ts'
 import { renderMarkdown } from '../markdown.ts'
 import { mealTally } from '../meal-tally.ts'
+import { useTypedOver } from '../typed-over.ts'
 import { useViewer } from '../viewer.tsx'
 
 export type MealsApi = Pick<
@@ -356,7 +357,7 @@ const FoodIdea = ({
   busy: boolean
   onIdea: (id: string, idea: string) => void
 }) => {
-  const [draft, setDraft] = useState(meal.food_idea)
+  const [typed, setTyped] = useTypedOver(meal.food_idea)
 
   if (meal.kind === 'chore') return <span class="form-note">—</span>
 
@@ -368,10 +369,10 @@ const FoodIdea = ({
       placeholder="What's cooking?"
       aria-label={`Food idea for ${meal.label} on ${meal.date}`}
       disabled={busy}
-      value={draft}
-      onInput={(inputEvent) => setDraft(inputEvent.currentTarget.value)}
+      value={typed ?? meal.food_idea}
+      onInput={(inputEvent) => setTyped(inputEvent.currentTarget.value)}
       onBlur={() => {
-        if (draft !== meal.food_idea) onIdea(meal.id, draft)
+        if (typed !== undefined && typed !== meal.food_idea) onIdea(meal.id, typed)
       }}
     />
   )
