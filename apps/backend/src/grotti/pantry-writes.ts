@@ -209,21 +209,25 @@ const whatIsMoved = (
   const rowIn = (wanted: string | null) => stock.find((one) => one.place_id === wanted)
   const listed = placings.find((one) => one.place_id === place_id)
   const left = placings.find((one) => one.place_id === from && from !== place_id)
-  const takes_from = left ?? (placings.length === 0 ? { grotti_place_id: null } : undefined)
+  const row = listed && rowIn(listed.grotti_place_id)
+  const isItsFirstCount =
+    placings.every((one) => one.place_id === place_id) && (row === undefined || row.level === 'not_counted')
+  const takes_from = left ?? (isItsFirstCount ? { grotti_place_id: null } : undefined)
 
   return {
-    row: listed && rowIn(listed.grotti_place_id),
+    row,
     moving: takes_from && rowIn(takes_from.grotti_place_id),
     left: left?.place_id,
+    isOut: placings.length === 0 && stock.length > 0 && stock.every(({ level }) => level === 'out'),
   }
 }
 
 const countToPut = (
-  { row, moving }: ReturnType<typeof whatIsMoved>,
+  { row, moving, isOut }: ReturnType<typeof whatIsMoved>,
   { place_id }: Putting,
   unit: string,
 ): ReturnType<typeof countAgain> =>
-  row === undefined && moving?.level === 'out'
+  row === undefined && (isOut || moving?.level === 'out')
     ? { level: 'out' }
     : countAgain(row && heldCount(row, place_id), unit)
 

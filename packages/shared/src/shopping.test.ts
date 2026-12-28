@@ -33,6 +33,7 @@ const thing = (over: Partial<Shoppable> = {}): Shoppable => ({
   need_more: false,
   bought: null,
   allergies: [],
+  unchecked: false,
   ...over,
 })
 

@@ -852,6 +852,22 @@ describe('a list kept in Grotti', () => {
     expect(await screen.findByText('New from Grotti: allergies are not checked')).toBeTruthy()
   })
 
+  it.each([
+    ['on a phone', onAPhone],
+    ['on a wide screen', onADesktop],
+  ])('says so %s for a burn without a list in Grotti too, and only where it is so', async (_where, on) => {
+    on()
+    const rice = thing({
+      id: 'p-9',
+      name: 'Rice',
+      need_more: { by: null, by_name: null, at: '2026-07-01T00:00:00.000Z' },
+    })
+    renderPage(stub({}, [thing({ unchecked: true }), rice], [aMeal()], []))
+
+    expect(await screen.findAllByText('New from Grotti: allergies are not checked')).toHaveLength(1)
+    expect(screen.getByText('Rice')).toBeTruthy()
+  })
+
   it('warns on a phone too about who cannot eat a thing', async () => {
     onAPhone()
     renderPage({
