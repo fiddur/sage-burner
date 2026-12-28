@@ -298,7 +298,8 @@ a feature updates it in the same PR ([AGENTS.md](../AGENTS.md) says so).
   it and reads as mixed where they differ.
 - Every notification carries a ⋯: stop being told this kind of thing at all, on both
   channels at once, or take that one line off your list.
-- Admins are told when somebody applies; everybody who asked is told when a new
+- Admins are told when somebody applies, and once when the connection to Grotti stops or
+  the shopping list of a coming burn is gone there; everybody who asked is told when a new
   version deploys, with a link to the changelog.
 
 ## The installation — [the-app.md](./the-app.md), [configuration.md](./configuration.md), [deploying.md](./deploying.md)

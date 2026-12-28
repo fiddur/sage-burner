@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { DbHandle } from './client.ts'
 
+import { statementForACopy } from '../grotti/copy.testing.ts'
 import { createDb } from './client.ts'
 import { migrationsFolder, runMigrations } from './migrate.ts'
 import {
@@ -183,6 +184,21 @@ describe('migrations', () => {
       handle.client
         .prepare('insert into notification_setting (account_id, category, enabled) values (?, ?, ?)')
         .run(ids.account, 'place_donated', 0),
+    ).not.toThrow()
+  })
+
+  it('takes trouble with Grotti in the bell and in a stored setting', () => {
+    expect(() =>
+      handle.client
+        .prepare(
+          'insert into notification (id, account_id, category, body, created_at) values (?, ?, ?, ?, ?)',
+        )
+        .run('n-1', ids.account, 'grotti_trouble', 'Sage Burner is no longer let in by Grotti', NOW),
+    ).not.toThrow()
+    expect(() =>
+      handle.client
+        .prepare('insert into notification_setting (account_id, category, enabled) values (?, ?, ?)')
+        .run(ids.account, 'grotti_trouble', 0),
     ).not.toThrow()
   })
 
@@ -2576,5 +2592,29 @@ describe('letting Grotti keep the pantry', () => {
       expect(room('p-2', 'g-1')).not.toThrow()
       expect(room('p-3', 'g-1')).toThrow()
     })
+  })
+})
+
+describe('a backup from when nobody was told that Grotti had stopped', () => {
+  it('is made ready for a copy by the statement in the docs, and can then be started', () => {
+    const fresh = createDb({ url: ':memory:' })
+    try {
+      runMigrations(fresh, stagedThrough('20261228110000_grotti_trouble').staged)
+      fresh.client.exec(`
+        INSERT INTO grotti_setting (id, address, client_id, connection_id, access_token, refresh_token, expires_at, connected_at)
+          VALUES ('installation', 'https://grotti.example', 'app', 'first', 'access-1', 'refresh-1', '${NOW}', '${NOW}');
+      `)
+
+      fresh.client.exec(statementForACopy())
+      runMigrations(fresh, migrationsFolder)
+
+      expect(fresh.client.prepare('select * from grotti_setting').get()).toMatchObject({
+        trouble: 'stopped',
+        access_token: '',
+        refresh_token: '',
+      })
+    } finally {
+      fresh.close()
+    }
   })
 })

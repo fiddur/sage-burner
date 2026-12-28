@@ -1,7 +1,7 @@
 import type { Quantity, ShoppingItem, ShoppingListResponse, ShoppingReason } from '@sage-burner/shared'
 
 import { roundUp } from '@sage-burner/shared'
-import { and, asc, eq, exists, gte, inArray, isNotNull, isNull, not, or, sql } from 'drizzle-orm'
+import { and, asc, eq, exists, gte, inArray, isNotNull, isNull, lte, not, or, sql } from 'drizzle-orm'
 import { createHash, randomUUID } from 'node:crypto'
 
 import type { Database } from '../db/index.ts'
@@ -58,10 +58,7 @@ const isTied = (db: Database) =>
   )
 
 const noteGone = async ({ db, now }: ListDeps, list_id: string) => {
-  await db
-    .update(grottiList)
-    .set({ gone_at: now().toISOString() })
-    .where(and(eq(grottiList.id, list_id), isNull(grottiList.gone_at)))
+  await db.update(grottiList).set({ gone_at: now().toISOString() }).where(eq(grottiList.id, list_id))
 }
 
 const letGo = async ({ db, api }: ListDeps, list_id: string): Promise<Told> => {
@@ -292,15 +289,27 @@ export const keepLists = async (deps: ListDeps): Promise<Refusal[]> => {
   return refusals
 }
 
-export const listsWithFlags = async (db: Database): Promise<string[]> => {
-  const rows = await db
+const UNASKED_FOR_MS = 60 * 60 * 1000
+
+export const listsToRead = async ({ db, now }: ListDeps): Promise<string[]> => {
+  const with_flags = await db
     .selectDistinct({ id: grottiList.id })
     .from(pantryItem)
     .innerJoin(grottiList, eq(grottiList.id, pantryItem.need_more_list_id))
     .where(isNull(grottiList.gone_at))
     .orderBy(asc(grottiList.id))
 
-  return rows.map(({ id }) => id)
+  const long_ago = new Date(now().getTime() - UNASKED_FOR_MS).toISOString()
+  const last_asked = sql`coalesce(${grottiList.gone_at}, ${grottiList.read_at}, '')`
+  const unasked = await db
+    .selectDistinct({ id: grottiList.id })
+    .from(event)
+    .innerJoin(eventShopping, eq(eventShopping.event_id, event.id))
+    .innerJoin(grottiList, eq(grottiList.id, eventShopping.list_id))
+    .where(and(gte(event.end_date, todayIso(now)), lte(last_asked, long_ago)))
+    .orderBy(asc(grottiList.id))
+
+  return [...new Set([...with_flags, ...unasked].map(({ id }) => id))]
 }
 
 export const readList = async (deps: ListDeps, list_id: string): Promise<Told> => {
@@ -321,7 +330,7 @@ export const readList = async (deps: ListDeps, list_id: string): Promise<Told> =
     const wasRestoredFromBackup = seen < (before?.seen ?? 0)
 
     tx.update(grottiList)
-      .set({ name: list.name, items, seen, read_at: now().toISOString(), gone_at: null })
+      .set({ name: list.name, items, seen, read_at: now().toISOString(), gone_at: null, gone_told_at: null })
       .where(eq(grottiList.id, list_id))
       .run()
 

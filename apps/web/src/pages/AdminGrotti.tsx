@@ -332,6 +332,13 @@ const Choose = ({
             }
           }}
         >
+          <p>
+            Every member here will see the whole pantry of the household you choose: what there is and how
+            much, in which room, the notes, and who counted it. They can also count things in it and change
+            where they are. The same goes for everything on a shopping list that a burn uses, also what the
+            household has put there for itself.
+          </p>
+
           <fieldset class="grotti-households">
             <legend>Which household keeps the pantry?</legend>
             {connection.households.map((household) => (
@@ -468,6 +475,8 @@ const Working = ({
     <h2>Shopping lists</h2>
     <p class="form-note">
       What the meals of a burn need and what people there want is put on its list. Two burns can share one.
+      Every member here sees everything on the list of a burn and can tick it off, also what the household has
+      put there for itself.
     </p>
 
     {grotti.burns.length === 0 ? (

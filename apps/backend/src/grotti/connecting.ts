@@ -115,6 +115,7 @@ export const saveConnection = (
     move_problem: null,
     read_at: kept === undefined ? null : (before?.read_at ?? null),
     trouble: null,
+    trouble_told_at: null,
   }
 
   try {
@@ -153,7 +154,10 @@ export const tieList = (
     if (list !== undefined) {
       tx.insert(grottiList)
         .values(list)
-        .onConflictDoUpdate({ target: grottiList.id, set: { name: list.name, gone_at: null } })
+        .onConflictDoUpdate({
+          target: grottiList.id,
+          set: { name: list.name, gone_at: null, gone_told_at: null },
+        })
         .run()
     }
 

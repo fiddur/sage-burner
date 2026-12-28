@@ -17,6 +17,7 @@ import type { Grotti } from './grotti/service.ts'
 import type { Send } from './mail/mail.ts'
 import type { EmailQueue } from './mail/queue.ts'
 import type { OAuthCalls } from './oauth/client.ts'
+import type { Notifier } from './push/notify.ts'
 import type { Delivery, VapidKeys } from './push/push.ts'
 
 import { markActive } from './auth/active.ts'
@@ -240,7 +241,12 @@ const registerSessionSlideHook = (app: FastifyInstance, deps: { sessions: Sessio
 
 const startGrotti = (
   app: FastifyInstance,
-  { db, now, http = httpsGrotti }: { db: Database; now: () => Date; http?: GrottiHttp },
+  {
+    db,
+    now,
+    notify,
+    http = httpsGrotti,
+  }: { db: Database; now: () => Date; notify: Notifier; http?: GrottiHttp },
 ): { grotti: Grotti; http: GrottiHttp } => {
   const grotti = createGrotti({
     db,
@@ -248,6 +254,7 @@ const startGrotti = (
     now,
     log: (trouble, doing) => app.log.warn(trouble, doing),
     pantry: { sync: syncPantry, move: movePantry, apply: applyThings },
+    notify,
   })
   app.decorate('grotti', grotti)
 
@@ -327,8 +334,6 @@ export const createApp = async ({
   registerActivityHook(app, { db, sessions, now })
   registerSessionSlideHook(app, { sessions, config })
 
-  const { grotti, http } = startGrotti(app, { db, now, http: grottiHttp })
-
   const push = { db, deliver, now, mintKeys }
 
   const mail = { db, send }
@@ -354,6 +359,8 @@ export const createApp = async ({
     },
     { post: byEmail, defer: queue },
   )
+
+  const { grotti, http } = startGrotti(app, { db, now, notify: tellAccount, http: grottiHttp })
 
   registerAuthRoutes(app, { db, config, sessions, gate, limits, now })
   registerPasswordResetRoutes(app, {

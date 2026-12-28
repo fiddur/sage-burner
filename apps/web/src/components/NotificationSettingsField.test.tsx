@@ -26,6 +26,7 @@ const DEFAULTS = [
   'waiting_list_pushed',
   'application',
   'place_donated',
+  'grotti_trouble',
 ] as const
 
 const asAdmin = (api: NotificationSettingsApi) => (
@@ -228,7 +229,7 @@ describe('what to be told about', () => {
 
     await waitFor(() => {
       expect(update).toHaveBeenCalledWith({
-        on: ['application', 'place_donated', ...categoriesAbout('you')],
+        on: ['application', 'place_donated', 'grotti_trouble', ...categoriesAbout('you')],
         email: [],
         digest: 'daily',
       })

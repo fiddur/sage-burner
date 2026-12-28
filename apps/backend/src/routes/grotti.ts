@@ -332,7 +332,10 @@ export const registerGrottiRoutes = (
     void noStore(reply)
 
     const setting = await grottiSettingFor(db)
-    const has_ended = setting === undefined || (await revoke(http, setting.address, setting.refresh_token))
+    const has_ended =
+      setting === undefined ||
+      setting.refresh_token === '' ||
+      (await revoke(http, setting.address, setting.refresh_token))
     forgetConnection(db)
 
     return { has_ended } satisfies GrottiDisconnectResponse
