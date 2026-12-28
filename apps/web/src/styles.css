@@ -3744,6 +3744,12 @@ a.song-row:hover .song-what {
   flex-basis: 100%;
 }
 
+/* Clear of the bar at the bottom of a phone when it takes the focus. */
+.shopping-put-away .form-error {
+  flex-basis: 100%;
+  scroll-margin-block: 5rem;
+}
+
 .shopping-put-away select,
 .shopping-put-away input,
 .shopping-put-away button {
