@@ -53,13 +53,19 @@ replaces is a count that is older than the one here.
 - A thing or a room with the same name in Grotti becomes the same one, also when the name is
   one of a thing's other names there. Where both had a note or a spot, Grotti's is kept.
 - **Keep the rooms and amounts that Grotti has** is for a pantry that somebody has copied there
-  by hand, perhaps with other rooms. Things with the same name take the rooms, spots and counts
-  they have in Grotti (`grotti/adopting.ts`), and a room here that is left empty is not added
-  there. A count here is still sent when Grotti has none for the thing, or has a single, older
-  one. A thing that Grotti only has the name of, or not at all, is moved as it is. One that was
-  given another name in the copy is added as a new thing.
+  by hand, perhaps with other rooms (`grotti/adopting.ts`). Things with the same name take the
+  rooms, spots and counts they have in Grotti. Only this is taken from here for such a thing:
+  its count, where Grotti has none or has a single, older one; its note, where Grotti has none;
+  its spot, where the room is the same and Grotti has none; and its rooms, where Grotti has no
+  room for it. A room here that nothing is in after that is not added there, and a withdrawn
+  thing that was in it no longer has a room. A thing that Grotti only has the name of, or not at
+  all, is moved as it is. One that was given another name in the copy is added as a new thing.
 - **Add the rooms and amounts from here** is for two pantries that are both real. What stands
   here is added beside what Grotti has, unless the count there is newer in the same room.
+- **If the wrong answer was given**, disconnect, put it right in Grotti (remove the rooms that
+  were added, for one), connect again and choose to keep what Grotti has. A thing that has been
+  moved before then gets everything as it is in Grotti. With the other answer, the rooms here
+  are added again, and so is a note that has been emptied there.
 - A count that is older than somebody having said “not counted” in Grotti is dated just after
   that, since Grotti would otherwise leave it out.
 - A count keeps who made it and when. It is only sent where it is newer than everything

@@ -52,7 +52,7 @@ const there = (name: string, place_id: string | null, spot: string, amount: numb
   const thing = fake.addThing(name)
   fake.count(thing, {
     place_id,
-    spot,
+    ...(spot === '' ? {} : { spot }),
     ...(amount === null ? { level: 'not_counted' } : { level: 'some', amount, unit: 'kg' }),
     change: { id: `copied ${name}`, made_at: COPIED, seen: 0 },
   })
@@ -186,7 +186,7 @@ describe('keeping what Grotti has when the pantry was copied there by hand', () 
     expect(line()).toMatchObject({ item_id: rice, amount: 2 })
   })
 
-  it('adds a room that something here still needs, and one that was empty', async () => {
+  it('adds a room that something here still needs, and no empty one', async () => {
     const cellar = kitchen.room('Cellar').id
     kitchen.room('Attic')
     here('Rice', cellar, 'A', 5)
@@ -196,8 +196,115 @@ describe('keeping what Grotti has when the pantry was copied there by hand', () 
     await adopt()
     await move()
 
-    expect(fake.places.map(({ name }) => name).toSorted()).toEqual(['Attic', 'Boxes', 'Cellar'])
+    expect(fake.places.map(({ name }) => name).toSorted()).toEqual(['Boxes', 'Cellar'])
     expect(kitchen.placesOf(oats)).toEqual([{ name: 'Cellar', spot: 'C' }])
+  })
+
+  it('takes a pantry that was moved to another household before for the one that was copied here', async () => {
+    const cellar = kitchen.room('Cellar').id
+    const rice = here('Rice', cellar, 'A', 5)
+    fake.addThing('Rice')
+    await move()
+    fake = createFakeGrotti()
+    fake.addPlace('Hall')
+    there('Rice', fake.addPlace('Boxes', 'Cellar').id, 'A', 5)
+
+    expect(await adopt()).toBe(1)
+    expect(await move()).toEqual({ ok: true })
+
+    expect(stockOf('Rice')).toEqual([['Boxes', 'A', '5']])
+    expect(roomNames()).toEqual(['Hall', 'Cellar, Boxes'])
+    expect(kitchen.itemNow(rice)).toMatchObject({ stock_amount: 5, withdrawn_at: null })
+  })
+
+  it('does not put back what was removed or cleared in Grotti while it was disconnected', async () => {
+    const rice = here('Rice', kitchen.room('Cellar').id, 'A', 5)
+    kitchen.db.$client.prepare('update pantry_item set note = ? where id = ?').run('Dry weight', rice)
+    await move()
+    const [thing] = fake.things
+    if (thing === undefined) throw new Error('Rice was not moved')
+    fake.places.length = 0
+    thing.stock = []
+    thing.note = ''
+    fake.count(thing, {
+      place_id: fake.addPlace('Boxes').id,
+      level: 'not_counted',
+      change: { id: 'unsaid', made_at: '2026-09-18T11:00:00.000Z', seen: 0 },
+    })
+
+    await adopt()
+    await move()
+
+    expect(stockOf('Rice')).toEqual([['Boxes', '', '']])
+    expect(thing.note).toBe('')
+    expect(fake.places.map(({ name }) => name)).toEqual(['Boxes'])
+    expect(kitchen.itemNow(rice)).toMatchObject({ note: '', stock_level: null })
+  })
+
+  it('keeps the latest count and the note when two things here are one there', async () => {
+    const cellar = kitchen.room('Cellar').id
+    here('Rice', cellar, 'A', null)
+    const basmati = here('Basmati', cellar, 'B', 5)
+    kitchen.db.$client.prepare('update pantry_item set note = ? where id = ?').run('Long grain', basmati)
+    const thing = there('Rice', fake.addPlace('Boxes').id, 'A', null)
+    thing.other_names.push('Basmati')
+
+    await adopt()
+    await move()
+
+    expect(stockOf('Rice')).toEqual([['Boxes', 'A', '5']])
+    expect(thing.note).toBe('Long grain')
+    expect(kitchen.items().filter(({ withdrawn_at }) => withdrawn_at === null)).toHaveLength(1)
+  })
+
+  it('keeps a spot that only stands here when the room is the same', async () => {
+    const rice = here('Rice', kitchen.room('Cellar').id, 'R2', 5)
+    there('Rice', fake.addPlace('Cellar').id, '', 5)
+
+    await adopt()
+    await move()
+
+    expect(stockOf('Rice')).toEqual([['Cellar', 'R2', '5']])
+    expect(kitchen.placesOf(rice)).toEqual([{ name: 'Cellar', spot: 'R2' }])
+  })
+
+  it('brings a newer count to the only amount there, in a room or in none', async () => {
+    const cellar = kitchen.room('Cellar').id
+    const kim = kitchen.person('Kim')
+    const rice = here('Rice', cellar, 'A', 6, SINCE)
+    kitchen.db.$client.prepare('update pantry_item set counted_by = ? where id = ?').run(kim, rice)
+    here('Oats', cellar, 'C', 7, SINCE)
+    const thing = there('Rice', fake.addPlace('Boxes').id, '', 4)
+    fake.count(thing, {
+      place_id: fake.addPlace('Shelf').id,
+      level: 'not_counted',
+      change: { id: 'second', made_at: COPIED, seen: 0 },
+    })
+    there('Oats', null, '', 4)
+
+    await adopt()
+    await move()
+
+    expect(stockOf('Rice')).toEqual([
+      ['Boxes', '', '6'],
+      ['Shelf', '', ''],
+    ])
+    expect(thing.stock[0]?.counted_by).toMatchObject({ name: 'Kim' })
+    expect(stockOf('Oats')).toEqual([
+      [null, '', '7'],
+      ['Cellar', 'C', ''],
+    ])
+  })
+
+  it('goes by what a thing is called before what else it is called', async () => {
+    const rice = here('Rice', kitchen.room('Cellar').id, 'A', 5)
+    const boxes = fake.addPlace('Boxes').id
+    const real = there('Rice', boxes, 'A', 4)
+    there('Wild rice', boxes, 'B', 1).other_names.push('Rice')
+
+    await adopt()
+
+    expect(kitchen.itemNow(rice).grotti_thing_id).toBe(real.id)
   })
 
   it('leaves a thing alone that Grotti only has the name of, and one that is withdrawn here', async () => {

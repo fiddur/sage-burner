@@ -200,7 +200,7 @@ const listedIn = (tx: Transaction, items: readonly Item[]): ReadonlySet<string> 
       .map(({ place_id }) => place_id),
   )
 
-const placesByGrotti = (tx: Transaction): ReadonlyMap<string, string> =>
+export const placesByGrotti = (tx: Transaction): ReadonlyMap<string, string> =>
   new Map(
     tx
       .select({ id: pantryPlace.id, grotti_place_id: pantryPlace.grotti_place_id })

@@ -106,7 +106,10 @@ const countedEach = (item: Bringing): Counted[] =>
       {
         counting: { ...whereIn(room), level, ...amount },
         loses_amounts: amount === undefined,
-        by: saidBy(by_name),
+        by:
+          at !== null && at === item.counted_at && item.counted_by !== null
+            ? whoCounted(item)
+            : saidBy(by_name),
         made_at: at ?? item.created_at,
       },
     ]

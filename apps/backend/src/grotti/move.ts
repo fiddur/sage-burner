@@ -47,7 +47,7 @@ interface Room {
   name: string
 }
 
-const linkPlaces = (
+export const linkPlaces = (
   tx: Transaction,
   places: readonly GrottiPlace[],
 ): { linked: Room[]; unlinked: Room[] } => {
