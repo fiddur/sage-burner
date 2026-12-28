@@ -26,17 +26,21 @@ interface Match {
   was_linked: boolean
 }
 
+const isOnlyHere = ({ rooms, stock_level }: Bringing, { stock }: GrottiThing): boolean =>
+  stock.length === 0 && (rooms.length > 0 || stock_level !== null)
+
 const matchesIn = (items: readonly Bringing[], all: readonly GrottiThing[]): Match[] => {
   const things = all.filter(({ removed }) => !removed)
   const named = thingsByName(things)
 
   return items.flatMap((item): Match[] => {
-    const linked = things.find(
-      (thing) => item.grotti_thing_id !== null && isCalled(thing, item.grotti_thing_id),
-    )
-    if (linked !== undefined) return [{ item, thing: linked, was_linked: true }]
+    const was_linked = item.grotti_thing_id !== null
+    const same = things.find((thing) => isCalled(thing, item.grotti_thing_id ?? item.id))
+    if (same !== undefined && was_linked) {
+      return isOnlyHere(item, same) ? [] : [{ item, thing: same, was_linked }]
+    }
 
-    const thing = named.get(nameKey(item.name))
+    const thing = same ?? named.get(nameKey(item.name))
 
     return thing === undefined || !saysSomething(thing) ? [] : [{ item, thing, was_linked: false }]
   })
@@ -50,7 +54,7 @@ const lastIn = (stock: readonly GrottiStock[]): number =>
 const countedAt = ({ counted_at, created_at }: Bringing): number => time(counted_at ?? created_at)
 
 const isNewerHere = ({ item, thing: { stock }, was_linked }: Match): boolean => {
-  if (item.stock_level === null) return false
+  if (item.stock_level === null || (was_linked && item.counts.length > 0)) return false
 
   const counted = stock.filter(({ level }) => level !== 'not_counted')
   if (counted.length === 0 && !was_linked) return true
@@ -76,13 +80,16 @@ const rowsToCount = (
   return [same ?? placed.at(0)].flatMap((row) => (row === undefined ? [] : [row]))
 }
 
+const amountsOf = ({ counts, stock_amount, unit }: Bringing): HeldCount['amounts'] =>
+  stock_amount === null ? counts.flatMap(({ amounts }) => amounts) : [{ amount: stock_amount, unit }]
+
 const keepCount = (
   tx: Transaction,
   item_id: string,
   { item, thing }: Match,
   places: ReadonlyMap<string, string>,
 ) => {
-  const { counted_by, counted_by_name, counted_by_said, stock_amount, stock_level, unit } = item
+  const { counted_by, counted_by_name, counted_by_said, stock_level } = item
   const held = tx.select().from(pantryItem).where(eq(pantryItem.id, item_id)).get()
   if (held === undefined) return
 
@@ -91,11 +98,20 @@ const keepCount = (
   const ours = rows.map(({ place_id }): HeldCount => ({
     place_id: place_id === null ? null : (places.get(place_id) ?? null),
     level: stock_level,
-    amounts: stock_amount === null ? [] : [{ amount: stock_amount, unit }],
+    amounts: stock_level === 'some' ? amountsOf(item) : [],
     by_name: counted_by_name ?? counted_by_said,
     at,
   }))
-  const theirs = held.counts.filter(({ place_id }) => !ours.some((one) => one.place_id === place_id))
+  for (const { place_id, spot } of rows) {
+    const room_id = place_id === null ? undefined : places.get(place_id)
+    if (room_id === undefined) continue
+    tx.insert(pantryItemPlace).values({ item_id, place_id: room_id, spot }).onConflictDoNothing().run()
+  }
+
+  const hasLoose = thing.stock.some(({ place_id }) => place_id === null)
+  const theirs = held.counts.filter(
+    ({ place_id }) => (place_id !== null || hasLoose) && !ours.some((one) => one.place_id === place_id),
+  )
   const counts = [...ours, ...theirs]
 
   tx.update(pantryItem)

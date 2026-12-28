@@ -1,8 +1,10 @@
+import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import type { Ask } from './api.ts'
 import type { Kitchen } from './kitchen.testing.ts'
 
+import { pantryItem } from '../db/schema.ts'
 import { adoptCopy } from './adopting.ts'
 import { createGrottiApi } from './api.ts'
 import { createFakeGrotti } from './fake.testing.ts'
@@ -239,6 +241,90 @@ describe('keeping what Grotti has when the pantry was copied there by hand', () 
     expect(thing.note).toBe('')
     expect(fake.places.map(({ name }) => name)).toEqual(['Boxes'])
     expect(kitchen.itemNow(rice)).toMatchObject({ note: '', stock_level: null })
+  })
+
+  it('does not write the sum of two rooms in the one that is left after a wrong answer', async () => {
+    const rice = here('Rice', kitchen.room('Cellar').id, 'A', 5, SINCE)
+    const thing = there('Rice', fake.addPlace('Boxes').id, 'A', 5)
+    await move()
+    expect(kitchen.itemNow(rice).stock_amount).toBe(10)
+    fake.places.splice(1)
+    thing.stock.splice(1)
+
+    await adopt()
+    await move()
+
+    expect(stockOf('Rice')).toEqual([['Boxes', 'A', '5']])
+    expect(kitchen.itemNow(rice).stock_amount).toBe(5)
+  })
+
+  it('brings everything about a thing that Grotti has forgotten all but the name of', async () => {
+    const rice = here('Rice', kitchen.room('Cellar').id, 'A', 5)
+    await move()
+    fake = createFakeGrotti()
+    fake.addThing('Rice').id = kitchen.itemNow(rice).grotti_thing_id ?? ''
+
+    await adopt()
+    await move()
+
+    expect(stockOf('Rice')).toEqual([['Cellar', 'A', '5']])
+    expect(kitchen.itemNow(rice).stock_amount).toBe(5)
+  })
+
+  it('brings a newer count to the room where Grotti says that it is out', async () => {
+    const oats = here('Oats', kitchen.room('Cellar').id, 'C', 6, SINCE)
+    const thing = fake.addThing('Oats')
+    fake.count(thing, {
+      place_id: fake.addPlace('Boxes').id,
+      level: 'out',
+      change: { id: 'out', made_at: COPIED, seen: 0 },
+    })
+
+    await adopt()
+    await move()
+
+    expect(stockOf('Oats')).toEqual([['Boxes', '', '6']])
+    expect(kitchen.placesOf(oats).map(({ name }) => name)).toEqual(['Boxes'])
+  })
+
+  it('keeps the amount of a newer count in another unit', async () => {
+    const cellar = kitchen.room('Cellar').id
+    const rice = here('Rice', cellar, 'A', null)
+    kitchen.db
+      .update(pantryItem)
+      .set({
+        grotti_thing_id: 'elsewhere',
+        stock_level: 'some',
+        counted_at: SINCE,
+        counts: [
+          {
+            place_id: cellar,
+            level: 'some',
+            amounts: [{ amount: 2, unit: 'packets' }],
+            by_name: 'Kim',
+            at: SINCE,
+          },
+        ],
+      })
+      .where(eq(pantryItem.id, rice))
+      .run()
+    const thing = there('Rice', fake.addPlace('Boxes').id, 'A', 1)
+
+    await adopt()
+    await move()
+
+    expect(thing.stock.map(({ amounts }) => amounts)).toEqual([[{ amount: 2, unit: 'packets' }]])
+  })
+
+  it('knows a thing by its id when a move was cut off before it was linked', async () => {
+    const oats = here('Oats', kitchen.room('Cellar').id, 'A', 5)
+    const thing = there('Rolled oats', fake.addPlace('Boxes').id, 'B', 4)
+    thing.id = oats
+
+    expect(await adopt()).toBe(1)
+    await move()
+
+    expect(stockOf('Rolled oats')).toEqual([['Boxes', 'B', '4']])
   })
 
   it('keeps the latest count and the note when two things here are one there', async () => {

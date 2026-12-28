@@ -26,6 +26,7 @@ ticks are Grotti's. [food.md](./food.md) says how each of them works on the page
 **Nobody else needs an account in Grotti.** What a member counts, ticks or clears is sent
 with their name, and Grotti shows it as theirs, through this app.
 
+![Choosing the household and what to keep](./images/grotti-choose.png)
 ![Connecting and choosing a list](./images/grotti-admin.png)
 
 The address has to be `https`, apart from `localhost`. Behind a proxy, set `PUBLIC_ORIGIN`
@@ -62,10 +63,13 @@ replaces is a count that is older than the one here.
   all, is moved as it is. One that was given another name in the copy is added as a new thing.
 - **Add the rooms and amounts from here** is for two pantries that are both real. What stands
   here is added beside what Grotti has, unless the count there is newer in the same room.
-- **If the wrong answer was given**, disconnect, put it right in Grotti (remove the rooms that
-  were added, for one), connect again and choose to keep what Grotti has. A thing that has been
-  moved before then gets everything as it is in Grotti. With the other answer, the rooms here
-  are added again, and so is a note that has been emptied there.
+- **If the wrong answer was given**, let the move finish and disconnect. Remove the rooms in
+  Grotti that were added, and say there that what then stands without a room is out. Connect
+  again and choose to keep what Grotti has. A thing that has been moved before then gets the
+  rooms, spots, counts and note it has in Grotti. Remove things that were added only after that,
+  since a thing that is still here is added again. If the move is cut off and disconnected
+  instead, a thing that was in several rooms can lose those that had not been sent. With the
+  other answer, the rooms here are added again, and so is a note that has been emptied there.
 - A count that is older than somebody having said “not counted” in Grotti is dated just after
   that, since Grotti would otherwise leave it out.
 - A count keeps who made it and when. It is only sent where it is newer than everything
