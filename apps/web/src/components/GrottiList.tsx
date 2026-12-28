@@ -292,7 +292,7 @@ const Cart = ({
     <section>
       <h2>In the cart</h2>
 
-      {puttingAll && (
+      {puttingAll ? (
         <PutAwayAll
           items={items}
           things={things}
@@ -302,73 +302,73 @@ const Cart = ({
           onCancel={() => setPuttingAll(false)}
           onSave={(wanted) => onPutAway(wanted, () => setPuttingAll(false))}
         />
-      )}
-      {!puttingAll && items.length > 1 && (
-        <p>
-          <button
-            type="button"
-            class="shopping-put-all"
-            disabled={off}
-            onClick={() => {
-              onOpenPutAway()
-              setPutting(undefined)
-              setPuttingAll(true)
-            }}
-          >
-            Put everything away…
-          </button>
-        </p>
-      )}
-
-      <ul class="shopping-list">
-        {items.map((item) => (
-          <li key={item.id} class="shopping-carted">
-            <div class="shopping-carted-row">
-              <label class="shopping-row is-bought">
-                <Tick item={item} off={off} onTick={onTick} />
-                <span class="shopping-what">
-                  <span class="shopping-name">{item.name}</span>
-                  <Notes
-                    notes={[
-                      item.ticked === null ? '' : `${item.ticked.by_name} · ${localMoment(item.ticked.at)}`,
-                      item.kept ? KEPT : '',
-                    ]}
-                  />
-                </span>
-                <span class="shopping-buy">{quantitiesSaid(askedFor(item))}</span>
-              </label>
-              {!puttingAll && putting !== item.id && (
-                <button
-                  type="button"
-                  aria-label={`Put away ${item.name}`}
-                  disabled={off}
-                  onClick={() => {
-                    onOpenPutAway()
-                    setPutting(item.id)
-                  }}
-                >
-                  Put away…
-                </button>
-              )}
-            </div>
-
-            {putting === item.id && (
-              <PutAway
-                item={item}
-                thing={thingFor(item, things)}
-                places={places}
-                off={off}
-                error={putAwayError}
-                onCancel={() => setPutting(undefined)}
-                onSave={(wanted) => onPutAway([wanted], () => setPutting(undefined))}
-              />
-            )}
-          </li>
-        ))}
-      </ul>
-
-      {!puttingAll && (
+      ) : (
         <>
+          {items.length > 1 && (
+            <p>
+              <button
+                type="button"
+                class="shopping-put-all"
+                disabled={off}
+                onClick={() => {
+                  onOpenPutAway()
+                  setPutting(undefined)
+                  setPuttingAll(true)
+                }}
+              >
+                Put everything away…
+              </button>
+            </p>
+          )}
+          <ul class="shopping-list">
+            {items.map((item) => (
+              <li key={item.id} class="shopping-carted">
+                <div class="shopping-carted-row">
+                  <label class="shopping-row is-bought">
+                    <Tick item={item} off={off} onTick={onTick} />
+                    <span class="shopping-what">
+                      <span class="shopping-name">{item.name}</span>
+                      <Notes
+                        notes={[
+                          item.ticked === null
+                            ? ''
+                            : `${item.ticked.by_name} · ${localMoment(item.ticked.at)}`,
+                          item.kept ? KEPT : '',
+                        ]}
+                      />
+                    </span>
+                    <span class="shopping-buy">{quantitiesSaid(askedFor(item))}</span>
+                  </label>
+                  {putting !== item.id && (
+                    <button
+                      type="button"
+                      aria-label={`Put away ${item.name}`}
+                      disabled={off}
+                      onClick={() => {
+                        onOpenPutAway()
+                        setPutting(item.id)
+                      }}
+                    >
+                      Put away…
+                    </button>
+                  )}
+                </div>
+
+                {putting === item.id && (
+                  <PutAway
+                    item={item}
+                    thing={thingFor(item, things)}
+                    places={places}
+                    off={off}
+                    error={putAwayError}
+                    onCancel={() => setPutting(undefined)}
+                    onSave={(wanted) => onPutAway([wanted], () => setPutting(undefined))}
+                  />
+                )}
+              </li>
+            ))}
+          </ul>
+
           <p>
             <button type="button" disabled={off} onClick={() => onClear(items.map((item) => item.id))}>
               Clear without counting
@@ -425,31 +425,18 @@ const PutAwayFields = ({
   filled,
   places,
   off,
+  named,
   onFill,
 }: {
   filled: Filled
   places: readonly PantryPlace[]
   off: boolean
+  named?: 'visually-hidden'
   onFill: (changed: Partial<Filled>) => void
 }) => (
   <>
-    <label class="field">
-      <span>Room</span>
-      <select
-        disabled={off}
-        value={filled.place_id}
-        onChange={(chosen) => onFill({ place_id: chosen.currentTarget.value })}
-      >
-        {places.map((place) => (
-          <option key={place.id} value={place.id}>
-            {place.name}
-          </option>
-        ))}
-        <option value="">No room</option>
-      </select>
-    </label>
     <label class="field shopping-put-away-figure">
-      <span>Amount</span>
+      <span class={named}>Amount</span>
       <input
         type="number"
         min={0}
@@ -462,7 +449,7 @@ const PutAwayFields = ({
       />
     </label>
     <label class="field shopping-put-away-figure">
-      <span>Unit</span>
+      <span class={named}>Unit</span>
       <input
         type="text"
         maxLength={MAX_GROTTI_UNIT}
@@ -472,6 +459,21 @@ const PutAwayFields = ({
         value={filled.unit}
         onInput={(typed) => onFill({ unit: typed.currentTarget.value })}
       />
+    </label>
+    <label class="field">
+      <span class={named}>Room</span>
+      <select
+        disabled={off}
+        value={filled.place_id}
+        onChange={(chosen) => onFill({ place_id: chosen.currentTarget.value })}
+      >
+        {places.map((place) => (
+          <option key={place.id} value={place.id}>
+            {place.name}
+          </option>
+        ))}
+        <option value="">No room</option>
+      </select>
     </label>
   </>
 )
@@ -590,7 +592,13 @@ const PutAwayAll = ({
               />
               <span class="shopping-name">{item.name}</span>
             </label>
-            <PutAwayFields filled={filled} places={places} off={off || !filled.ticked} onFill={fill} />
+            <PutAwayFields
+              filled={filled}
+              places={places}
+              off={off || !filled.ticked}
+              named="visually-hidden"
+              onFill={fill}
+            />
           </fieldset>
         )
       })}
