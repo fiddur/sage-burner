@@ -116,7 +116,7 @@ export interface GrottiApi {
   tick: (list: string, item: string, by: ActingFor, stamp: Stamp) => Promise<Answer<true>>
   untick: (list: string, item: string, by: ActingFor, stamp: Stamp) => Promise<Answer<true>>
   clear: (list: string, items: string[], by: ActingFor, stamp: Stamp) => Promise<Answer<true>>
-  putAway: (list: string, putting: PuttingAway, by: ActingFor, stamp: Stamp) => Promise<Answer<GrottiWritten>>
+  putAway: (list: string, items: PuttingAway[], by: ActingFor, stamp: Stamp) => Promise<Answer<GrottiWritten>>
 }
 
 export const mapped = <T, U>(answer: Answer<T>, change: (value: T) => U): Answer<U> =>
@@ -198,11 +198,11 @@ export const createGrottiApi = (ask: Ask): GrottiApi => {
       read(doneAnswer, { method: 'POST', path: `${item(on, id)}/untick`, body: { acting_for, change } }),
     clear: (id, item_ids, acting_for, change) =>
       read(doneAnswer, { method: 'POST', path: `${list(id)}/clear`, body: { item_ids, acting_for, change } }),
-    putAway: (id, putting, acting_for, change) =>
+    putAway: (id, items, acting_for, change) =>
       read(writtenAnswer, {
         method: 'POST',
         path: `${list(id)}/put-away`,
-        body: { items: [putting], acting_for, change },
+        body: { items, acting_for, change },
       }),
   }
 }

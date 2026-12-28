@@ -236,7 +236,7 @@ a feature updates it in the same PR ([AGENTS.md](../AGENTS.md) says so).
   while the shelf still says plenty, and buying it clears the flag.
 - The shopping list of a burn is a list in Grotti, with what people have added there by
   hand as well. What is ticked is in the cart, and from there it is **put away** in a room,
-  which adds it to the count, or cleared.
+  one thing at a time or everything at once, which adds it to the count, or cleared.
 - The shopping list is what the hearts and the ingredients add up to: how much to
   buy of each thing, scaled to the people there on that sitting's day and less what
   the pantry says is in the house, with a tick per

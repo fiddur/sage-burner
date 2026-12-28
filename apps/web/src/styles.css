@@ -3723,6 +3723,10 @@ a.song-row:hover .song-what {
   min-height: 44px;
 }
 
+.shopping-put-all {
+  min-height: 44px;
+}
+
 .shopping-put-away {
   display: flex;
   flex-wrap: wrap;
@@ -3749,6 +3753,45 @@ a.song-row:hover .song-what {
 
 .shopping-put-away-figure input {
   width: 6rem;
+}
+
+fieldset.shopping-put-away {
+  flex: 1 1 100%;
+  min-width: 0;
+  margin: 0;
+  border: none;
+  border-bottom: 1px solid var(--line);
+}
+
+.shopping-put-away .field-inline {
+  flex: 1 1 100%;
+  min-height: 46px;
+}
+
+.shopping-put-away .shopping-tick {
+  height: 22px;
+  margin: 0;
+}
+
+@media (min-width: 45.01rem) {
+  .shopping-put-away .field-inline {
+    flex-basis: 12rem;
+  }
+}
+
+@media (max-width: 45rem) {
+  fieldset.shopping-put-away .field {
+    flex: 1;
+    min-width: 0;
+  }
+
+  fieldset.shopping-put-away .shopping-put-away-figure {
+    flex: none;
+  }
+
+  fieldset.shopping-put-away .shopping-put-away-figure input {
+    width: 4.5rem;
+  }
 }
 
 .shopping-why .form-note {

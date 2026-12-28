@@ -468,6 +468,10 @@ refused and says so.
       that member's name.
 - [ ] Tick two things in ☰ → Shopping list. Put one away in a room, and the count of that room goes
       up. **Clear without counting** the other. Change a sitting, wait, and reload: neither is back.
+- [ ] Tick three things and press **Put everything away…**, on a phone too: each has its room, amount and
+      unit filled in. Change one amount, untick another thing and press **Put it all away**. The counts of
+      two rooms go up, in your name in Grotti as well, and the thing that was unticked is still in the cart.
+      With one thing in the cart the button is not there.
 - [ ] Press **Need more** on a thing: it is on the list in Grotti as added by you. Press it again and
       it is gone. Press it once more and buy it in Grotti: the flag here clears.
 - [ ] Stop Grotti: both pages open within a few seconds with what was there and say from when it is, and

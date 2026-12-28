@@ -122,6 +122,11 @@ the copy and says from when it is.
 A tick is sent with the change number of the copy it was made on, so Grotti knows what that
 person had seen.
 
+What is in the cart is put away one thing at a time, or everything at once with **Put everything
+away…**. Both send a list to the same route, and all of it goes to Grotti in one request. A thing
+that is no longer on the list is left out, and the others are put away. When a room is not known
+here or not in Grotti, nothing is sent.
+
 Rooms are added, renamed and ordered in Grotti, since a room may hold things that have
 nothing to do with a burn. Writing where a thing lives, and taking it out of a room, works
 here as before.
