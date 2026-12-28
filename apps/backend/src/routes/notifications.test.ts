@@ -315,6 +315,7 @@ describe('what somebody has switched on', () => {
     'hearted',
     'application',
     'place_donated',
+    'grotti_trouble',
     'application_news',
   ]
 

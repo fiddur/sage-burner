@@ -19,6 +19,9 @@ under today's heading, and make a new heading when there is none.
 - **Things in several rooms are counted room by room**, with who counted each.
 - **"Buying for" is saved** for everybody at the burn, instead of only on your own screen.
 - **On a phone, the shopping list says how many cannot eat a thing**, as it did on a wide screen.
+- **Organisers are told when the connection to Grotti stops**, or when the shopping list of a coming
+  burn is gone there. Before you choose a household for the pantry, the page also says what
+  everybody here will see of it.
 
 # 2026-10-01
 

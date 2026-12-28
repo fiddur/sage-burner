@@ -1374,6 +1374,7 @@ export const grottiSetting = sqliteTable(
     move_problem: text('move_problem'),
     read_at: text('read_at'),
     trouble: text('trouble', { enum: grottiTroubles }),
+    trouble_told_at: text('trouble_told_at'),
   },
   (table) => [
     primaryKey({ columns: [table.id] }),
@@ -1425,6 +1426,7 @@ export const grottiList = sqliteTable(
     sent_hash: text('sent_hash'),
     refused: integer('refused', { mode: 'boolean' }).notNull().default(false),
     gone_at: text('gone_at'),
+    gone_told_at: text('gone_told_at'),
   },
   (table) => [primaryKey({ columns: [table.id] })],
 )

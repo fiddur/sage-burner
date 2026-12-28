@@ -186,6 +186,21 @@ describe('migrations', () => {
     ).not.toThrow()
   })
 
+  it('takes trouble with Grotti in the bell and in a stored setting', () => {
+    expect(() =>
+      handle.client
+        .prepare(
+          'insert into notification (id, account_id, category, body, created_at) values (?, ?, ?, ?, ?)',
+        )
+        .run('n-1', ids.account, 'grotti_trouble', 'Sage Burner is no longer let in by Grotti', NOW),
+    ).not.toThrow()
+    expect(() =>
+      handle.client
+        .prepare('insert into notification_setting (account_id, category, enabled) values (?, ?, ?)')
+        .run(ids.account, 'grotti_trouble', 0),
+    ).not.toThrow()
+  })
+
   it('takes a build project’s card and its categories', () => {
     expect(() =>
       handle.client

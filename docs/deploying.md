@@ -115,6 +115,22 @@ Worth doing before any deploy that includes a migration, since a migration that
 alters a column is a table rebuild, and the restore below is the recovery path
 if one goes wrong.
 
+### Starting a copy
+
+Where Grotti is connected, **a copy that is started somewhere else can end the live
+connection.** It holds the same tokens, and a refresh token is replaced each time
+it is used, about once an hour. When one that has been replaced comes back more
+than a minute later, Grotti ends the connection for both. **Disconnect Grotti** in the
+copy can end it as well. So run this on the copy before starting it, with Node 24:
+
+```sh
+node -e "const {DatabaseSync}=require('node:sqlite');
+         new DatabaseSync(process.argv[1]).exec(\"UPDATE grotti_setting SET trouble = 'stopped', trouble_told_at = connected_at, access_token = '', refresh_token = ''\")" \
+  ./sage-burner-<stamp>.sqlite
+```
+
+The copy then shows the pantry and the lists as they were, and asks nothing of Grotti.
+
 ## Restoring
 
 ```sh
@@ -147,6 +163,10 @@ Three things that will bite otherwise:
   `ERR_SQLITE_ERROR: attempt to write a readonly database` — pointing at the file
   you just fixed. `restart: unless-stopped` then crash-loops it, so read
   `docker compose logs` rather than hunting through request logs.
+
+The tokens for Grotti in a backup that is more than an hour old have been replaced
+since, so after a restore the connection stops. Connect again under ⚙️ → Grotti; the
+lists stay chosen where it is the same household.
 
 The watchtower here is **scoped** — it runs with `--scope sage-burner` and only
 touches containers carrying the matching label — so it coexists with any other

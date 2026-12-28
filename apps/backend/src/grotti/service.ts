@@ -1,16 +1,19 @@
 import { and, eq, isNull } from 'drizzle-orm'
 
 import type { Database } from '../db/index.ts'
+import type { Notifier } from '../push/notify.ts'
 import type { GrottiThing } from './answers.ts'
 import type { Ask, GrottiApi, Refusal } from './api.ts'
 import type { GrottiHttp } from './http.ts'
 import type { GrottiAtWork, GrottiLink } from './setting.ts'
 
 import { grottiSetting, INSTALLATION_ID } from '../db/schema.ts'
+import { notifyAdmins } from '../push/notify.ts'
 import { createGrottiApi } from './api.ts'
 import { createGrottiAsk } from './ask.ts'
-import { isGone, keepLists, listsWithFlags, readList } from './lists.ts'
+import { isGone, keepLists, listsToRead, readList } from './lists.ts'
 import { grottiSettingFor, keepsPantry } from './setting.ts'
+import { tellOfTrouble } from './telling.ts'
 
 export const REFRESH_WAIT_MS = 3000
 export const LIST_WAIT_MS = 4000
@@ -47,6 +50,7 @@ export interface GrottiDeps {
   now: () => Date
   log: (trouble: Record<string, unknown>, doing: string) => void
   pantry: PantryCopy
+  notify: Notifier
 }
 
 export interface Moving {
@@ -107,7 +111,7 @@ const createQueue = (failed: (failure: unknown) => void) => {
   return { add, once, drain: () => tail }
 }
 
-export const createGrotti = ({ db, http, now, log, pantry }: GrottiDeps): Grotti => {
+export const createGrotti = ({ db, http, now, log, pantry, notify }: GrottiDeps): Grotti => {
   const connected = createGrottiAsk({ db, http, now })
   let closed = false
   const ask: Ask = async (asking) => (closed ? { ok: false, why: 'unreachable' } : await connected(asking))
@@ -180,8 +184,8 @@ export const createGrotti = ({ db, http, now, log, pantry }: GrottiDeps): Grotti
       await waitOf(usual),
     )) === true
 
-  const readFlagged = async () => {
-    for (const list_id of await listsWithFlags(db)) {
+  const readLists = async () => {
+    for (const list_id of await listsToRead({ db, now, api })) {
       if ((await grottiSettingFor(db))?.trouble !== null) return
       await readOne(list_id)
     }
@@ -269,6 +273,26 @@ export const createGrotti = ({ db, http, now, log, pantry }: GrottiDeps): Grotti
     if (setting !== undefined && setting.trouble !== 'stopped') await startMove()
   }
 
+  const notifyOrLog: Notifier = async (account_id, told) => {
+    try {
+      await notify(account_id, told)
+    } catch (failure) {
+      log({ err: failure }, 'telling an admin about Grotti')
+    }
+  }
+
+  const tellAdmins = async () => {
+    if (closed) return
+
+    await tellOfTrouble({
+      db,
+      now,
+      tell: async (told) => {
+        await notifyAdmins(db, notifyOrLog, told)
+      },
+    })
+  }
+
   return {
     link: {
       working,
@@ -286,8 +310,9 @@ export const createGrotti = ({ db, http, now, log, pantry }: GrottiDeps): Grotti
     tick: async () => {
       await goOnMoving()
       await sync()
-      await readFlagged()
+      await readLists()
       await keep()
+      await tellAdmins()
     },
     soon,
     keepAndRead: async (list_id) => await isDoneWithin(Promise.all([keep(), readOne(list_id)]), LIST_WAIT_MS),

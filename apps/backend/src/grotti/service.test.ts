@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { DbHandle } from '../db/index.ts'
+import type { Notifier } from '../push/notify.ts'
 import type { MovePantry, PantryCopy, SyncPantry } from './service.ts'
 
 import { createDb, runMigrations } from '../db/index.ts'
-import { grottiSetting, pantryItem } from '../db/schema.ts'
+import { accountRole, grottiSetting, pantryItem } from '../db/schema.ts'
 import { givens } from './burn.testing.ts'
 import { createFakeGrottiHttp } from './http.testing.ts'
 import { createGrotti, LIST_WAIT_MS, REFRESH_WAIT_MS, SOON_MS, TROUBLED_WAIT_MS } from './service.ts'
@@ -46,6 +47,7 @@ const moved: MovePantry = async ({ db, now }) => {
 const build = async (
   over: Partial<PantryCopy> = {},
   setting: Partial<typeof grottiSetting.$inferInsert> = {},
+  notify: Notifier = async () => undefined,
 ) => {
   await givens(handle.db).connection({ ...server.issue(), ...setting })
   const sync = vi.fn<SyncPantry>(async () => ({ ok: true }))
@@ -56,6 +58,7 @@ const build = async (
     now: () => NOW,
     log: (trouble, doing) => own.push({ trouble, doing }),
     pantry: { sync, move: moved, apply: () => undefined, ...over },
+    notify,
   })
 
   return { grotti, sync }
@@ -216,6 +219,53 @@ describe('every minute', () => {
     await vi.waitFor(() => expect(move).toHaveBeenCalledTimes(1))
     await vi.waitFor(() => expect(grotti.moving().running).toBe(false))
     expect(await grotti.link.working()).toBeDefined()
+  })
+})
+
+describe('telling the admins that it has stopped', () => {
+  const givenAdmin = async (name: string) => {
+    const id = await givens(handle.db).person(name)
+    await handle.db.insert(accountRole).values({ account_id: id, role: 'admin' })
+
+    return id
+  }
+
+  it('goes on to the next admin when one could not be told, and never fails', async () => {
+    const admins = [await givenAdmin('Salt'), await givenAdmin('Saffron')]
+    const notify = vi.fn<Notifier>(async () => undefined).mockRejectedValueOnce(new Error('disk full'))
+    const { grotti } = await build({}, { trouble: 'stopped' }, notify)
+
+    await expect(grotti.tick()).resolves.toBeUndefined()
+
+    expect(notify.mock.calls.map(([account_id]) => account_id).toSorted()).toEqual(admins.toSorted())
+    expect(logged.map(({ doing }) => doing)).toEqual(['telling an admin about Grotti'])
+  })
+
+  it('does not hold up what else is asked of Grotti while a push service is slow', async () => {
+    await givenAdmin('Salt')
+    const slow = held()
+    const notify = vi.fn<Notifier>(() => slow.promise)
+    const { grotti, sync } = await build({}, { trouble: 'stopped' }, notify)
+    const ticked = grotti.tick()
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledTimes(1))
+    sync.mockClear()
+
+    await grotti.link.refresh()
+    expect(sync).toHaveBeenCalledTimes(1)
+
+    slow.settle()
+    await ticked
+  })
+
+  it('tells nobody after closing, and does not take it as told', async () => {
+    await givenAdmin('Salt')
+    const notify = vi.fn<Notifier>(async () => undefined)
+    const { grotti } = await build({}, { trouble: 'stopped' }, notify)
+    await grotti.close()
+    await grotti.tick()
+
+    expect(notify).not.toHaveBeenCalled()
+    expect((await grottiSettingFor(handle.db))?.trouble_told_at).toBeNull()
   })
 })
 
