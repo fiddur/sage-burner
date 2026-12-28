@@ -59,7 +59,16 @@ const boughtSaid = (item: ShoppingItem): string =>
     )
     .join(' · ')
 
-const KEPT = 'Somebody took this off while it was being changed. An organiser can settle it in Grotti.'
+const TO_SETTLE = 'An organiser can settle it in Grotti.'
+
+const putAwaySaid = ({ by_name, at }: { by_name: string; at: string }): string =>
+  `${by_name} has put this away already (${localMoment(at)}), so the pantry knows of it. It is still here because somebody changed it meanwhile.`
+
+const keptSaid = ({ kept, put_away }: ShoppingItem): string => {
+  if (put_away !== undefined) return `${putAwaySaid(put_away)} ${TO_SETTLE}`
+
+  return kept ? `Somebody took this off while it was being changed. ${TO_SETTLE}` : ''
+}
 
 interface RowsProps {
   items: readonly ShoppingItem[]
@@ -78,6 +87,7 @@ export const GrottiList = ({
   busy,
   onTick,
   onClear,
+  gone,
   putAwayError,
   onOpenPutAway,
   onPutAway,
@@ -90,6 +100,7 @@ export const GrottiList = ({
   busy: boolean
   onTick: (item: ShoppingItem, ticked: boolean) => void
   onClear: (itemIds: string[]) => void
+  gone: readonly string[]
   putAwayError: FormErrorState
   onOpenPutAway: () => void
   onPutAway: OnPutAway
@@ -142,6 +153,12 @@ export const GrottiList = ({
           </p>
           {showingHome && <Rows items={at_home} {...rows} />}
         </section>
+      )}
+
+      {gone.length > 0 && (
+        <p role="status">
+          {gone.join(', ')} had already been put away or taken off, so nothing more was counted.
+        </p>
       )}
 
       {in_cart.length > 0 && (
@@ -212,7 +229,7 @@ const PhoneRows = ({ items, things, roster, off, onTick }: RowsProps) => (
                 joined([neededSaid(item), haveOf(item, things), whereOf(item, things)]),
                 reasonsSaid(item),
                 boughtSaid(item),
-                item.kept ? KEPT : '',
+                keptSaid(item),
               ]}
             />
             <Eating thing={thingFor(item, things)} roster={roster} />
@@ -253,7 +270,7 @@ const WideRows = ({ items, things, roster, off, onTick }: RowsProps) => (
           <td class="shopping-figure">{quantitiesSaid(item.to_buy)}</td>
           <td class="form-note">{whereOf(item, things)}</td>
           <td class="shopping-why">
-            <Notes notes={[reasonsSaid(item), boughtSaid(item), item.kept ? KEPT : '']} />
+            <Notes notes={[reasonsSaid(item), boughtSaid(item), keptSaid(item)]} />
             <Eating thing={thingFor(item, things)} roster={roster} />
           </td>
         </tr>
@@ -334,7 +351,7 @@ const Cart = ({
                           item.ticked === null
                             ? ''
                             : `${item.ticked.by_name} · ${localMoment(item.ticked.at)}`,
-                          item.kept ? KEPT : '',
+                          item.put_away === undefined ? keptSaid(item) : putAwaySaid(item.put_away),
                         ]}
                       />
                     </span>
@@ -357,12 +374,17 @@ const Cart = ({
 
                 {putting === item.id && (
                   <PutAway
+                    key={item.put_away?.at}
                     item={item}
                     thing={thingFor(item, things)}
                     places={places}
                     off={off}
                     error={putAwayError}
                     onCancel={() => setPutting(undefined)}
+                    onTakeOff={() => {
+                      setPutting(undefined)
+                      onClear([item.id])
+                    }}
                     onSave={(wanted) => onPutAway([wanted], () => setPutting(undefined))}
                   />
                 )}
@@ -410,10 +432,13 @@ const filledFor = (item: ShoppingItem, thing: EventPantryItem | undefined): Fill
 
   return {
     place_id: thing?.places[0]?.place_id ?? '',
-    amount: amount === undefined ? '' : String(Number(amount.toFixed(3))),
+    amount: amount === undefined || item.put_away !== undefined ? '' : String(Number(amount.toFixed(3))),
     unit,
   }
 }
+
+const inRoomThatIsThere = <Row extends Filled>(filled: Row, places: readonly PantryPlace[]): Row =>
+  places.some(({ id }) => id === filled.place_id) ? filled : { ...filled, place_id: '' }
 
 const putAwayFrom = (item_id: string, { place_id, amount, unit }: Filled): ThingPutAway | undefined => {
   const wanted = amount.trim() === '' ? null : Number(amount)
@@ -490,6 +515,7 @@ const PutAway = ({
   off,
   error,
   onCancel,
+  onTakeOff,
   onSave,
 }: {
   item: ShoppingItem
@@ -498,9 +524,11 @@ const PutAway = ({
   off: boolean
   error: FormErrorState
   onCancel: () => void
+  onTakeOff: () => void
   onSave: (wanted: ThingPutAway) => void
 }) => {
-  const [filled, setFilled] = useState(() => filledFor(item, thing))
+  const [held, setHeld] = useState(() => filledFor(item, thing))
+  const filled = inRoomThatIsThere(held, places)
   const wanted = putAwayFrom(item.id, filled)
 
   return (
@@ -516,10 +544,18 @@ const PutAway = ({
         filled={filled}
         places={places}
         off={off}
-        onFill={(changed) => setFilled((was) => ({ ...was, ...changed }))}
+        onFill={(changed) => setHeld((was) => ({ ...was, ...changed }))}
       />
       <FormError error={error} />
+      {item.put_away !== undefined && (
+        <p class="form-note">Take it off the list, or fill in how much more there is to put away.</p>
+      )}
       <p class="row">
+        {item.put_away !== undefined && (
+          <button type="button" disabled={off} onClick={onTakeOff}>
+            Take it off the list
+          </button>
+        )}
         <button type="submit" disabled={off || wanted === undefined}>
           Save
         </button>
@@ -534,6 +570,7 @@ const PutAway = ({
 
 interface FilledRow extends Filled {
   ticked: boolean
+  put_away_then: string | undefined
 }
 
 const PutAwayAll = ({
@@ -553,15 +590,21 @@ const PutAwayAll = ({
   onCancel: () => void
   onSave: (wanted: ThingPutAway[]) => void
 }) => {
-  const startOf = (item: ShoppingItem): FilledRow => ({
+  const startOf = (item: ShoppingItem, ticked: boolean): FilledRow => ({
     ...filledFor(item, thingFor(item, things)),
-    ticked: true,
+    ticked,
+    put_away_then: item.put_away?.at,
   })
   const [held, setHeld] = useState<ReadonlyMap<string, FilledRow>>(
-    () => new Map(items.map((item) => [item.id, startOf(item)])),
+    () => new Map(items.map((item) => [item.id, startOf(item, item.put_away === undefined)])),
   )
 
-  const rows = items.map((item) => ({ item, filled: held.get(item.id) ?? startOf(item) }))
+  const rowOf = (item: ShoppingItem): FilledRow => {
+    const row = inRoomThatIsThere(held.get(item.id) ?? startOf(item, false), places)
+
+    return { ...row, ticked: row.ticked && row.put_away_then === item.put_away?.at }
+  }
+  const rows = items.map((item) => ({ item, filled: rowOf(item) }))
   const ticked = rows.filter(({ filled }) => filled.ticked)
   const wanted = ticked.flatMap(({ item, filled }) => putAwayFrom(item.id, filled) ?? [])
 
@@ -589,7 +632,9 @@ const PutAwayAll = ({
                 aria-label={`Put away ${item.name}`}
                 checked={filled.ticked}
                 disabled={off}
-                onChange={(changed) => fill({ ticked: changed.currentTarget.checked })}
+                onChange={(changed) =>
+                  fill({ ticked: changed.currentTarget.checked, put_away_then: item.put_away?.at })
+                }
               />
               <span class="shopping-name">{item.name}</span>
             </label>
@@ -600,6 +645,7 @@ const PutAwayAll = ({
               named="visually-hidden"
               onFill={fill}
             />
+            {item.put_away !== undefined && <p class="form-note">{putAwaySaid(item.put_away)}</p>}
           </fieldset>
         )
       })}

@@ -91,6 +91,7 @@ import type {
   SessionResponse,
   SessionsResponse,
   ShoppingListResponse,
+  ShoppingPutAwayResponse,
   SongbookResponse,
   SongCategoriesResponse,
   SongCategoryResponse,
@@ -887,7 +888,7 @@ export const createApiClient = (doFetch: typeof fetch = globalThis.fetch, { onRe
       }),
 
     putShoppingAway: (eventId: string, body: BodyOf<'putShoppingAway'>) =>
-      request<undefined>(apiRoutes.putShoppingAway.path(eventId), {
+      request<ShoppingPutAwayResponse>(apiRoutes.putShoppingAway.path(eventId), {
         method: apiRoutes.putShoppingAway.method,
         body,
       }),

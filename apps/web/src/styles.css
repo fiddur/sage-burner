@@ -3773,6 +3773,11 @@ fieldset.shopping-put-away .field-inline {
   min-height: 46px;
 }
 
+fieldset.shopping-put-away .shopping-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 fieldset.shopping-put-away .shopping-tick {
   height: 22px;
   margin: 0;
@@ -3786,7 +3791,7 @@ fieldset.shopping-put-away .shopping-put-away-figure input {
   width: 4.5rem;
 }
 
-fieldset.shopping-put-away .field:last-child {
+fieldset.shopping-put-away .field:not(.shopping-put-away-figure) {
   flex: 1 1 14rem;
   min-width: 0;
 }

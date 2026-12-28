@@ -136,8 +136,17 @@ person had seen.
 
 What is in the cart is put away one thing at a time, or everything at once with **Put everything
 away…**. Both send a list to the same route, and all of it goes to Grotti in one request. A thing
-that is no longer on the list is left out, and the others are put away. When a room is not known
-here or not in Grotti, nothing is sent.
+that is no longer on the list is left out and the page names it, and the others are put away. When
+the copy here does not have one of the rooms, nothing is sent, and the page is read again. A room
+that was removed in Grotti a moment ago can still be in the copy. Then all of it is sent, and Grotti
+counts that thing without a room.
+
+**A thing that stays on the list after it was put away is not counted twice.** Grotti keeps it there,
+ticked and already counted, when somebody else changed it after the change number that the putting
+away was sent with. `put_away` on a `ShoppingItem` says who did it and when, from the item's
+`removals`. The page says so too, leaves it unticked and without an amount, and offers to take it off
+the list. In a form that is open it is unticked as soon as the page knows, also when the first answer
+was lost. What somebody ticks while the form is open starts unticked as well.
 
 Rooms are added, renamed and put in order in Grotti, since a room may hold things that have
 nothing to do with a burn. ⚙️ → **Grotti** has a link to them. Writing where a thing lives, and

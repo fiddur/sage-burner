@@ -52,6 +52,10 @@ const lastSent = () => {
   return { path: new URL(sent?.url ?? 'https://nowhere.example').pathname, body }
 }
 
+const stockOf = async (id: string) =>
+  (await on.db.select({ amount: pantryItem.stock_amount }).from(pantryItem).where(eq(pantryItem.id, id)))[0]
+    ?.amount
+
 const stamp = async (list_id: string) => {
   const [held] = await on.db.select().from(grottiList).where(eq(grottiList.id, list_id))
 
@@ -169,11 +173,12 @@ describe('how many it is bought for', () => {
 describe('shopping', () => {
   it('ticks and unticks in the name of the member', async () => {
     const { burn, item, kim, list } = await givenShopping()
+    const change = await stamp(list.id)
 
     expect((await ticking('PUT', burn, item, kim.cookie)).statusCode).toBe(204)
     expect(lastSent()).toEqual({
       path: `/api/lists/${list.id}/items/${item}/tick`,
-      body: { acting_for: { id: kim.id, name: 'Kim' }, change: await stamp(list.id) },
+      body: { acting_for: { id: kim.id, name: 'Kim' }, change },
     })
     on.server.goesDown(true)
     expect((await shopping(burn, kim.cookie)).list?.items[0]?.ticked?.by_name).toBe('Kim')
@@ -223,7 +228,7 @@ describe('shopping', () => {
 
     const change = await stamp(list.id)
     const put = await putting(burn, kim.cookie, { item_id: item, place_id: CELLAR, amount: 3, unit: 'kg' })
-    expect(put.statusCode).toBe(204)
+    expect(put.json()).toEqual({ gone: [] })
     expect(lastSent().body).toEqual({
       items: [{ item_id: item, place_id: place.id, amount: 3, unit: 'kg' }],
       acting_for: { id: kim.id, name: 'Kim' },
@@ -241,7 +246,7 @@ describe('shopping', () => {
     const change = await stamp(list.id)
     const before = deedsSent().length
 
-    expect((await putting(burn, kim.cookie, lanterns.wanted, salt.wanted)).statusCode).toBe(204)
+    expect((await putting(burn, kim.cookie, lanterns.wanted, salt.wanted)).statusCode).toBe(200)
 
     expect(deedsSent()).toHaveLength(before + 1)
     expect(lastSent()).toEqual({
@@ -266,12 +271,64 @@ describe('shopping', () => {
     ])
   })
 
-  it('leaves out what is no longer on the list, and puts the others away', async () => {
+  it('leaves out and names what is no longer on the list, and puts the others away', async () => {
     const { attic, burn, kim, salt } = await givenCart()
     const gone = { ...salt.wanted, item_id: 'gone' }
 
-    expect((await putting(burn, kim.cookie, gone, salt.wanted)).statusCode).toBe(204)
+    expect((await putting(burn, kim.cookie, gone, salt.wanted)).json()).toEqual({ gone: ['gone'] })
     expect(lastSent().body).toMatchObject({ items: [{ ...salt.wanted, place_id: attic.id }] })
+  })
+
+  it('says that all of it is gone to whoever puts the same cart away second', async () => {
+    const { burn, kim, lanterns, salt } = await givenCart()
+    const cart = [lanterns.wanted, salt.wanted]
+    await putting(burn, kim.cookie, ...cart)
+    const before = on.server.requests.length
+
+    const second = await putting(burn, kim.cookie, ...cart)
+
+    expect([second.statusCode, second.json()]).toEqual([200, { gone: cart.map(({ item_id }) => item_id) }])
+    expect(on.server.requests).toHaveLength(before)
+  })
+
+  it('knows a thing by the id it had before it became one with another', async () => {
+    const { burn, kim, salt } = await givenCart()
+    on.fake.items.find(({ id }) => id === salt.wanted.item_id)?.also_ids.push('older')
+    await ticking('PUT', burn, salt.wanted.item_id, kim.cookie)
+
+    const put = await putting(burn, kim.cookie, { ...salt.wanted, item_id: 'older' })
+
+    expect(put.json()).toEqual({ gone: [] })
+    expect(on.fake.items.find(({ id }) => id === salt.wanted.item_id)?.removed).not.toBeNull()
+  })
+
+  it('says who put away what is still there because somebody else changed it', async () => {
+    const { burn, kim, lanterns } = await givenCart()
+    const bo = await on.someone(['member'], 'Bo')
+    const { item_id } = lanterns.wanted
+    const before = (await shopping(burn, kim.cookie)).list?.seen ?? 0
+    await ticking('PUT', burn, item_id, bo.cookie)
+    const shown = async () => (await shopping(burn, kim.cookie)).list?.items.find(({ id }) => id === item_id)
+    expect(await shown()).not.toHaveProperty('put_away')
+
+    const put = () =>
+      on.call({ method: 'POST', path: apiRoutes.putShoppingAway.path(burn) }, kim.cookie, {
+        items: [lanterns.wanted],
+        seen: before,
+      })
+    await put()
+    await put()
+
+    expect(await shown()).toMatchObject({
+      kept: true,
+      put_away: { by_name: 'Kim', at: expect.any(String) },
+      ticked: { by_name: 'Bo' },
+    })
+    expect(await stockOf(lanterns.id)).toBe(3)
+
+    await ticking('PUT', burn, item_id, bo.cookie)
+    expect(await shown()).toMatchObject({ kept: false })
+    expect(await shown()).not.toHaveProperty('put_away')
   })
 
   it('puts nothing away when one of several goes in a room nobody knows', async () => {
@@ -280,7 +337,7 @@ describe('shopping', () => {
 
     const put = await putting(burn, kim.cookie, lanterns.wanted, { ...salt.wanted, place_id: NOWHERE })
 
-    expect(put.statusCode).toBe(400)
+    expect([put.statusCode, put.json()]).toEqual([412, { error: 'stale' }])
     expect(on.server.requests).toHaveLength(before)
   })
 
@@ -290,7 +347,7 @@ describe('shopping', () => {
     const before = on.server.requests.length
 
     expect((await ticking('PUT', burn, 'gone', kim.cookie)).statusCode).toBe(404)
-    expect((await putting(burn, kim.cookie, gone)).statusCode).toBe(404)
+    expect((await putting(burn, kim.cookie, gone)).json()).toEqual({ gone: ['gone'] })
     expect((await clearing(burn, kim.cookie, ['gone'])).statusCode).toBe(204)
     expect(on.server.requests).toHaveLength(before)
 
@@ -302,7 +359,7 @@ describe('shopping', () => {
     const { burn, item, kim } = await givenShopping()
     const body = { item_id: item, place_id: null, amount: 1 }
 
-    expect((await putting(burn, kim.cookie, { ...body, unit: 'x'.repeat(40) })).statusCode).toBe(204)
+    expect((await putting(burn, kim.cookie, { ...body, unit: 'x'.repeat(40) })).statusCode).toBe(200)
     expect((await putting(burn, kim.cookie, { ...body, unit: 'x'.repeat(41) })).statusCode).toBe(400)
   })
 
@@ -319,8 +376,8 @@ describe('shopping', () => {
     await on.db.insert(pantryPlace).values({ id: ATTIC, order: 91, name: 'Attic of old' })
     const body = { item_id: item, amount: null, unit: 'kg' }
 
-    expect((await putting(burn, kim.cookie, { ...body, place_id: ATTIC })).statusCode).toBe(400)
-    expect((await putting(burn, kim.cookie, { ...body, place_id: NOWHERE })).statusCode).toBe(400)
+    expect((await putting(burn, kim.cookie, { ...body, place_id: ATTIC })).statusCode).toBe(412)
+    expect((await putting(burn, kim.cookie, { ...body, place_id: NOWHERE })).statusCode).toBe(412)
   })
 
   it('changes nothing when Grotti cannot be reached or has stopped', async () => {
@@ -383,7 +440,7 @@ describe('who may shop', () => {
       (cookie = '') => ticking('DELETE', burn, item, cookie),
       (cookie = '') => ticking('PUT', burn, item, cookie),
       (cookie = '') => clearing(burn, cookie, ['another']),
-      (cookie = '') => putting(burn, cookie, { ...put_away, place_id: NOWHERE }),
+      (cookie = '') => putting(burn, cookie, { ...put_away, item_id: 'another' }),
     ]
 
     for (const attempt of tries) {
