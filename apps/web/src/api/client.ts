@@ -40,6 +40,7 @@ import type {
   FormQuestionResponse,
   FormQuestionsResponse,
   GrottiAuthorizeResponse,
+  GrottiDisconnectResponse,
   GrottiResponse,
   IdentitiesResponse,
   ImageUploadResponse,
@@ -138,7 +139,7 @@ export const waitFrom = (header: string | null): number | undefined => {
 }
 
 const grottiMessages: ReadonlyMap<string, string> = new Map([
-  ['grotti_unreachable', 'Grotti cannot be reached just now, so nothing was changed. Try again in a while.'],
+  ['grotti_unreachable', 'Grotti did not answer, so this may not have been saved. Look again in a while.'],
   ['grotti_stopped', 'The connection to Grotti has stopped. An organiser has to connect it again.'],
   ['grotti_refused', 'Grotti did not allow that.'],
   ['kept_in_grotti', 'Rooms are kept in Grotti now. Change them there.'],
@@ -856,7 +857,9 @@ export const createApiClient = (doFetch: typeof fetch = globalThis.fetch, { onRe
       request<unknown>(apiRoutes.moveToGrotti.path(), { method: apiRoutes.moveToGrotti.method }),
 
     disconnectGrotti: () =>
-      request<unknown>(apiRoutes.disconnectGrotti.path(), { method: apiRoutes.disconnectGrotti.method }),
+      request<GrottiDisconnectResponse>(apiRoutes.disconnectGrotti.path(), {
+        method: apiRoutes.disconnectGrotti.method,
+      }),
 
     setBurnShoppingList: (eventId: string, body: BodyOf<'setBurnShoppingList'>) =>
       request<GrottiResponse>(apiRoutes.setBurnShoppingList.path(eventId), {

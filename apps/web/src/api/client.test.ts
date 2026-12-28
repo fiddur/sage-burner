@@ -501,7 +501,7 @@ describe('what Grotti answers', () => {
 
   it('is said in words of its own', async () => {
     expect(await messageOf('grotti_unreachable', 503)).toEqual([
-      'Grotti cannot be reached just now, so nothing was changed. Try again in a while.',
+      'Grotti did not answer, so this may not have been saved. Look again in a while.',
       true,
     ])
     expect(await messageOf('grotti_stopped', 503)).toEqual([

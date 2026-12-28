@@ -12,6 +12,9 @@ const maybeQuantity = {
 
 const author = z.object({ name: z.string() })
 
+const done = z.object({ by: author, at: z.string() })
+export type GrottiDone = z.output<typeof done>
+
 export const itemAnswer = z.object({
   id: z.string(),
   list_id: z.string(),
@@ -43,6 +46,8 @@ export const stockAnswer = z.object({
   amounts: z.array(quantity),
   counted_by: author.nullable(),
   counted_at: z.string().nullable(),
+  added: z.array(done),
+  used_up: done.nullable(),
   spot: z.string(),
 })
 export type GrottiStock = z.output<typeof stockAnswer>
@@ -59,6 +64,8 @@ export const thingAnswer = z.object({
   removed: z.unknown().transform((removed) => removed !== null && removed !== undefined),
 })
 export type GrottiThing = z.output<typeof thingAnswer>
+
+export const thingDetailAnswer = z.object({ thing: thingAnswer })
 
 export const placeAnswer = z.object({ id: z.string(), name: z.string(), room: z.string() })
 export type GrottiPlace = z.output<typeof placeAnswer>

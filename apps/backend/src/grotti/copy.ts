@@ -182,7 +182,8 @@ const newItem = (tx: Transaction, thing: GrottiThing, now: () => Date): Item => 
     .get()
 }
 
-const saysItIsNotThere = ({ level, spot }: GrottiStock): boolean => level === 'out' && spot.trim() === ''
+export const saysItIsNotThere = ({ level, spot }: GrottiStock): boolean =>
+  level === 'out' && spot.trim() === ''
 
 const listedIn = (tx: Transaction, items: readonly Item[]): ReadonlySet<string> =>
   new Set(
@@ -212,13 +213,18 @@ const stockHere = (
   thing: GrottiThing,
   places: ReadonlyMap<string, string>,
   listed: ReadonlySet<string>,
-): { place_id: string | null; row: GrottiStock }[] =>
-  thing.stock
-    .map((row) => ({ row, place_id: row.place_id === null ? null : (places.get(row.place_id) ?? null) }))
-    .filter(
-      ({ row, place_id }) =>
-        row.place_id === null || !saysItIsNotThere(row) || (place_id !== null && listed.has(place_id)),
-    )
+): { place_id: string | null; row: GrottiStock }[] => {
+  const rows = thing.stock.map((row) => ({
+    row,
+    place_id: row.place_id === null ? null : (places.get(row.place_id) ?? null),
+  }))
+  const here = rows.filter(
+    ({ row, place_id }) =>
+      row.place_id === null || !saysItIsNotThere(row) || (place_id !== null && listed.has(place_id)),
+  )
+
+  return here.length > 0 ? here : rows.slice(0, 1).map(({ row }) => ({ row, place_id: null }))
+}
 
 const applyThing = (
   tx: Transaction,

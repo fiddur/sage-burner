@@ -9,11 +9,12 @@ import type { GrottiAtWork, GrottiLink } from './setting.ts'
 import { grottiSetting, INSTALLATION_ID } from '../db/schema.ts'
 import { createGrottiApi } from './api.ts'
 import { createGrottiAsk } from './ask.ts'
-import { isGone, keepLists, readList } from './lists.ts'
-import { grottiSettingFor } from './setting.ts'
+import { isGone, keepLists, listsWithFlags, readList } from './lists.ts'
+import { grottiSettingFor, keepsPantry } from './setting.ts'
 
 export const REFRESH_WAIT_MS = 3000
 export const LIST_WAIT_MS = 4000
+export const TROUBLED_WAIT_MS = 500
 export const SOON_MS = 1500
 export const CLOSE_WAIT_MS = 5000
 
@@ -23,7 +24,7 @@ export type SyncPantry = (deps: {
   db: Database
   now: () => Date
   at: GrottiAtWork
-}) => Promise<Refusal | { ok: true }>
+}) => Promise<Refusal | { ok: true; has_to_move_again?: boolean }>
 
 export type MovePantry = (deps: {
   db: Database
@@ -67,15 +68,17 @@ export interface Grotti {
   close: () => Promise<void>
 }
 
-const within = async (work: Promise<unknown>, ms: number): Promise<void> => {
+export const within = async <T>(work: Promise<T>, ms: number): Promise<T | undefined> => {
   let timer: ReturnType<typeof setTimeout> | undefined
-  const enough = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, ms)
+  const enough = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => resolve(undefined), ms)
     timer.unref()
   })
 
-  await Promise.race([work, enough])
+  const first = await Promise.race([work, enough])
   clearTimeout(timer)
+
+  return first
 }
 
 const createQueue = (failed: (failure: unknown) => void) => {
@@ -117,6 +120,7 @@ export const createGrotti = ({ db, http, now, log, pantry }: GrottiDeps): Grotti
   let syncing: Promise<void> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let progress: Moving = { done: 0, total: 0, running: false }
+  let moving_for: string | undefined
 
   const working = async (): Promise<GrottiAtWork | undefined> => {
     const setting = await grottiSettingFor(db)
@@ -141,6 +145,7 @@ export const createGrotti = ({ db, http, now, log, pantry }: GrottiDeps): Grotti
         whenWorking(async (at) => {
           const told = await pantry.sync({ db, now, at })
           if (!told.ok) refused(told, 'reading the pantry in Grotti')
+          else if (told.has_to_move_again === true) await startMove()
         }),
       )
       .finally(() => {
@@ -159,6 +164,16 @@ export const createGrotti = ({ db, http, now, log, pantry }: GrottiDeps): Grotti
         }
       }),
     )
+
+  const waitOf = async (usual: number): Promise<number> =>
+    (await grottiSettingFor(db))?.trouble === 'unreachable' ? TROUBLED_WAIT_MS : usual
+
+  const readFlagged = async () => {
+    for (const list_id of await listsWithFlags(db)) {
+      if ((await grottiSettingFor(db))?.trouble !== null) return
+      await readOne(list_id)
+    }
+  }
 
   const readOne = (list_id: string) =>
     queue.once(
@@ -211,12 +226,16 @@ export const createGrotti = ({ db, http, now, log, pantry }: GrottiDeps): Grotti
   const startMove = async (): Promise<boolean> => {
     const setting = await grottiSettingFor(db)
     if (setting === undefined || setting.household_id === null || setting.moved_at !== null) return false
-    if (progress.running) return true
-
     const { household_id, client_id } = setting
+    if (moving_for === client_id) return true
+
+    moving_for = client_id
     progress = { done: 0, total: 0, running: true }
     void queue
       .add(async () => {
+        const latest = await grottiSettingFor(db)
+        if (latest?.client_id !== client_id || keepsPantry(latest)) return
+
         await db
           .update(grottiSetting)
           .set({ move_problem: null })
@@ -224,6 +243,8 @@ export const createGrotti = ({ db, http, now, log, pantry }: GrottiDeps): Grotti
         await move(household_id, client_id)
       })
       .finally(() => {
+        if (moving_for !== client_id) return
+        moving_for = undefined
         progress = { ...progress, running: false }
       })
 
@@ -235,7 +256,7 @@ export const createGrotti = ({ db, http, now, log, pantry }: GrottiDeps): Grotti
       working,
       refresh: async () => {
         try {
-          if ((await working()) !== undefined) await within(sync(), REFRESH_WAIT_MS)
+          if ((await working()) !== undefined) await within(sync(), await waitOf(REFRESH_WAIT_MS))
         } catch (failure) {
           log({ err: failure }, 'reading the pantry in Grotti')
         }
@@ -244,14 +265,15 @@ export const createGrotti = ({ db, http, now, log, pantry }: GrottiDeps): Grotti
     api,
     tick: async () => {
       await sync()
+      await readFlagged()
       await keep()
     },
     soon,
     keepAndRead: async (list_id) => {
-      await within(Promise.all([keep(), readOne(list_id)]), LIST_WAIT_MS)
+      await within(Promise.all([keep(), readOne(list_id)]), await waitOf(LIST_WAIT_MS))
     },
     read: async (list_id) => {
-      await within(readOne(list_id), LIST_WAIT_MS)
+      await within(readOne(list_id), await waitOf(LIST_WAIT_MS))
     },
     learn: (things) => {
       pantry.apply(db, things, now)

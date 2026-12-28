@@ -6,12 +6,13 @@ import { createHash } from 'node:crypto'
 
 import type { Database } from '../db/index.ts'
 import type { HeldCount } from '../db/schema.ts'
-import type { GrottiThing, GrottiWritten } from './answers.ts'
+import type { GrottiStock, GrottiThing, GrottiWritten } from './answers.ts'
 import type { ActingFor, Counting, Refusal } from './api.ts'
 import type { GrottiAtWork } from './setting.ts'
 
 import { account, pantryItem, pantryItemPlace, pantryPlace } from '../db/schema.ts'
 import { isCalled } from './copy.ts'
+import { lastDone } from './counts.ts'
 
 export const thingsIn = ({ changes }: GrottiWritten): GrottiThing[] =>
   changes.flatMap(({ thing }) => (thing === null ? [] : [thing]))
@@ -68,6 +69,7 @@ const whoCounted = ({ counted_by, counted_by_name, counted_by_said }: Bringing):
 
 interface Counted {
   counting: Counting
+  loses_amounts: boolean
   by: ActingFor
   made_at: string
 }
@@ -77,7 +79,10 @@ type Room = Bringing['rooms'][number]
 const whereIn = (room: Room | undefined): Pick<Counting, 'place_id' | 'spot'> =>
   room === undefined ? { place_id: null } : { place_id: room.grotti_place_id, spot: room.spot }
 
-const amountOf = (amounts: HeldCount['amounts'], unit: string): Pick<Counting, 'amount' | 'unit'> => {
+const amountOf = (
+  amounts: HeldCount['amounts'],
+  unit: string,
+): Pick<Counting, 'amount' | 'unit'> | undefined => {
   const [first] = amounts
   if (first === undefined) return {}
 
@@ -87,25 +92,25 @@ const amountOf = (amounts: HeldCount['amounts'], unit: string): Pick<Counting, '
     return amount === undefined ? [] : [{ amount, unit: wanted }]
   })
 
-  return inOne.at(0) ?? {}
+  return inOne.at(0)
 }
 
 const countedEach = (item: Bringing): Counted[] =>
-  item.counts.flatMap(({ place_id, level, amounts, by_name, at }) =>
-    level === null
-      ? []
-      : [
-          {
-            counting: {
-              ...whereIn(item.rooms.find((room) => room.place_id === place_id)),
-              level,
-              ...amountOf(amounts, item.unit),
-            },
-            by: saidBy(by_name),
-            made_at: at ?? item.created_at,
-          },
-        ],
-  )
+  item.counts.flatMap(({ place_id, level, amounts, by_name, at }) => {
+    if (level === null) return []
+
+    const where = whereIn(item.rooms.find((room) => room.place_id === place_id))
+    const amount = amountOf(amounts, item.unit)
+
+    return [
+      {
+        counting: { ...where, level, ...amount },
+        loses_amounts: amount === undefined,
+        by: saidBy(by_name),
+        made_at: at ?? item.created_at,
+      },
+    ]
+  })
 
 const countedOnce = (item: Bringing): Counted[] => {
   const { stock_level: level, stock_amount, counted_at, created_at, unit, rooms } = item
@@ -117,6 +122,7 @@ const countedOnce = (item: Bringing): Counted[] => {
 
   return places.map((room) => ({
     counting: { ...whereIn(room), level, ...amount },
+    loses_amounts: false,
     by: whoCounted(item),
     made_at: counted_at ?? created_at,
   }))
@@ -127,30 +133,61 @@ const countedIn = (item: Bringing): Counted[] =>
 
 type Brought = Refusal | { ok: true; thing: GrottiThing }
 
+const BEFORE_EVERYTHING = '1970-01-01T00:00:00.000Z'
+
+const rowIn = ({ stock }: GrottiThing, place_id: string | null): GrottiStock | undefined =>
+  stock.find((row) => row.place_id === place_id)
+
+const isNewsTo = (row: GrottiStock | undefined, { loses_amounts, made_at }: Counted): boolean => {
+  const last = row === undefined ? undefined : lastDone(row)
+  if (last === undefined) return true
+
+  return !loses_amounts && Date.parse(made_at) > Date.parse(last.at)
+}
+
+const isMissingSpot = (row: GrottiStock | undefined, spot: string): boolean =>
+  row === undefined || (spot !== '' && row.spot === '' && row.used_up === null)
+
 export const bringStock = async (
   { api, household_id }: GrottiAtWork,
   item: Bringing,
   thing: GrottiThing,
 ): Promise<Brought> => {
-  const counted = countedIn(item)
-  const uncounted = item.rooms.filter(
-    ({ grotti_place_id }) =>
-      !counted.some(({ counting }) => counting.place_id === grotti_place_id) &&
-      !thing.stock.some(({ place_id }) => place_id === grotti_place_id),
-  )
   let latest = thing
 
-  for (const { counting, by, made_at } of counted) {
-    const id = hashed(household_id, item.id, counting.place_id ?? '', made_at)
+  const send = async (
+    counting: Counting,
+    by: ActingFor | undefined,
+    made_at: string,
+  ): Promise<Refusal | undefined> => {
+    const { place_id, level, spot } = counting
+    const id = hashed(household_id, item.id, place_id ?? '', made_at, level, spot ?? '')
     const answer = await api.setStock(thing.id, counting, by, { id, made_at, seen: 0 })
     if (!answer.ok) return answer
     latest = thingsIn(answer.value).at(0) ?? latest
+
+    return undefined
   }
 
-  for (const room of uncounted) {
-    const answer = await api.setStock(thing.id, { ...whereIn(room), level: 'not_counted' })
-    if (!answer.ok) return answer
-    latest = thingsIn(answer.value).at(0) ?? latest
+  for (const counted of countedIn(item)) {
+    const { spot = '', ...counting } = counted.counting
+    const row = rowIn(latest, counting.place_id)
+    if (!isNewsTo(row, counted)) continue
+
+    const isOurs = isMissingSpot(row, spot)
+    const refused = await send({ ...counting, ...(isOurs ? { spot } : {}) }, counted.by, counted.made_at)
+    if (refused !== undefined) return refused
+  }
+
+  for (const { grotti_place_id, spot } of item.rooms) {
+    if (!isMissingSpot(rowIn(latest, grotti_place_id), spot)) continue
+
+    const refused = await send(
+      { place_id: grotti_place_id, level: 'not_counted', spot },
+      undefined,
+      BEFORE_EVERYTHING,
+    )
+    if (refused !== undefined) return refused
   }
 
   return { ok: true, thing: latest }

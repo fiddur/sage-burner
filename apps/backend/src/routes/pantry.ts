@@ -5,6 +5,7 @@ import type {
   PantryItemResponse,
   PantryListResponse,
   PantryPlacing,
+  PantryStock,
   PantryUpdate,
   Viewer,
 } from '@sage-burner/shared'
@@ -153,6 +154,51 @@ const knownParts = async (
   }
 }
 
+const countHere = (
+  db: Database,
+  id: string,
+  { level, amount, place_id }: PantryStock,
+  { account_id, name }: Viewer,
+  at: string,
+): boolean =>
+  db.transaction((tx) => {
+    const live = and(eq(pantryItem.id, id), isNull(pantryItem.withdrawn_at))
+    const item = tx.select().from(pantryItem).where(live).get()
+    if (item === undefined) return false
+
+    const isInOneRoom = place_id !== undefined && item.counts.length > 0
+    const counts = isInOneRoom
+      ? [
+          ...item.counts.filter((count) => count.place_id !== place_id),
+          {
+            place_id,
+            level,
+            amounts: amount === null ? [] : [{ amount, unit: item.unit }],
+            by_name: level === null ? null : name,
+            at: level === null ? null : at,
+          },
+        ]
+      : []
+
+    tx.update(pantryItem)
+      .set(
+        isInOneRoom
+          ? { counts, ...totalsOf(counts, item.unit) }
+          : {
+              counts,
+              stock_level: level,
+              stock_amount: amount,
+              counted_by: level === null ? null : account_id,
+              counted_by_said: null,
+              counted_at: level === null ? null : at,
+            },
+      )
+      .where(live)
+      .run()
+
+    return true
+  })
+
 export const registerPantryRoutes = (
   app: FastifyInstance,
   { db, sessions, now, grotti = noGrotti }: PantryDeps,
@@ -170,7 +216,7 @@ export const registerPantryRoutes = (
   const writingFor = async ({ account_id, name }: Viewer): Promise<PantryWriting | undefined> => {
     const at = await grotti.working()
 
-    return at && { db, now, at, refresh: grotti.refresh, by: { id: account_id, name: name ?? 'Somebody' } }
+    return at && { db, now, at, by: { id: account_id, name: name ?? 'Somebody' } }
   }
 
   const answerWritten = async (reply: FastifyReply, written: Refusal | { ok: true; item_id: string }) =>
@@ -327,23 +373,7 @@ export const registerPantryRoutes = (
         : await answerWritten(reply, written)
     }
 
-    const counted =
-      body.level === null
-        ? { stock_level: null, stock_amount: null, counted_by: null, counted_at: null }
-        : {
-            stock_level: body.level,
-            stock_amount: body.amount,
-            counted_by: viewer.account_id,
-            counted_at: now().toISOString(),
-          }
-
-    const written = await db
-      .update(pantryItem)
-      .set({ ...counted, counts: [], counted_by_said: null })
-      .where(and(eq(pantryItem.id, request.params.id), isNull(pantryItem.withdrawn_at)))
-      .returning({ id: pantryItem.id })
-
-    if (written.length === 0) return sendError(reply, 404)
+    if (!countHere(db, request.params.id, body, viewer, now().toISOString())) return sendError(reply, 404)
 
     return await answer(reply, request.params.id)
   })

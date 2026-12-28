@@ -1,7 +1,7 @@
 import type { Staying } from '@sage-burner/shared'
 
-import { dayName, headcountOn, scaled, wantedSaid } from '@sage-burner/shared'
-import { and, asc, count, eq, gte, inArray, isNull, sql } from 'drizzle-orm'
+import { dayName, headcountOn, MOST_IN_GROTTI, scaled, wantedSaid } from '@sage-burner/shared'
+import { and, asc, count, eq, gt, gte, inArray, isNull, or, sql } from 'drizzle-orm'
 
 import type { Database } from '../db/index.ts'
 import type { Need } from './api.ts'
@@ -19,9 +19,16 @@ import {
 
 const MOST_TEXT = 200
 
+const MOST_NEEDS = 2000
+
 const burnsOn = (db: Database, list_id: string, today: string) =>
   db
-    .select({ id: event.id, member_cap: event.member_cap, buying_for: eventShopping.buying_for })
+    .select({
+      id: event.id,
+      name: event.name,
+      member_cap: event.member_cap,
+      buying_for: eventShopping.buying_for,
+    })
     .from(eventShopping)
     .innerJoin(event, eq(event.id, eventShopping.event_id))
     .where(and(eq(eventShopping.list_id, list_id), gte(event.end_date, today)))
@@ -49,7 +56,21 @@ const linesLeft = (db: Database, burns: readonly string[], today: string) =>
     .from(mealIngredient)
     .innerJoin(meal, eq(meal.id, mealIngredient.meal_id))
     .leftJoin(pantryItem, eq(pantryItem.id, mealIngredient.pantry_item_id))
-    .where(and(inArray(meal.event_id, [...burns]), gte(meal.date, today), isNull(mealIngredient.bought_at)))
+    .leftJoin(
+      pantryPurchase,
+      and(
+        eq(pantryPurchase.item_id, mealIngredient.pantry_item_id),
+        eq(pantryPurchase.event_id, meal.event_id),
+      ),
+    )
+    .where(
+      and(
+        inArray(meal.event_id, [...burns]),
+        gte(meal.date, today),
+        isNull(mealIngredient.bought_at),
+        or(isNull(pantryPurchase.item_id), gt(mealIngredient.created_at, pantryPurchase.bought_at)),
+      ),
+    )
     .orderBy(
       asc(meal.date),
       asc(meal.at),
@@ -113,7 +134,7 @@ export const mealSaid = ({ date, label, food_idea }: Pick<Line, 'date' | 'food_i
 
 const linked = (thing_id: string | null) => (thing_id === null ? {} : { thing_id })
 
-const rounded = (amount: number): number => Number(amount.toFixed(3))
+const rounded = (amount: number): number => Math.min(Number(amount.toFixed(3)), MOST_IN_GROTTI)
 
 const needOf = (line: Line, headsOn: (date: string) => number): Need | undefined => {
   const amount =
@@ -129,11 +150,11 @@ const needOf = (line: Line, headsOn: (date: string) => number): Need | undefined
   }
 }
 
-const heartNeed = ({ event_id, item_id, name, thing_id, hearts }: Wanted): Need => ({
+const heartNeed = ({ event_id, item_id, name, thing_id, hearts }: Wanted, at: string): Need => ({
   key: `burn/${event_id}/heart/${item_id}`,
   name: cut(name),
   ...linked(thing_id),
-  label: wantedSaid(hearts),
+  label: cut(`${at}${wantedSaid(hearts)}`),
 })
 
 const headsAt = ({ member_cap, buying_for }: Burn, entries: readonly Staying[]) => {
@@ -158,15 +179,19 @@ export const needsFor = async (db: Database, today: string, list_id: string): Pr
     wantedAt(db, ids),
   ])
 
-  return burns.flatMap((burn) => {
+  const needs = burns.flatMap((burn) => {
     const headsOn = headsAt(
       burn,
       stays.filter(({ event_id }) => event_id === burn.id),
     )
 
+    const at = burns.length === 1 ? '' : `${burn.name}: `
+
     return [
       ...lines.filter(({ event_id }) => event_id === burn.id).flatMap((line) => needOf(line, headsOn) ?? []),
-      ...wanted.filter(({ event_id }) => event_id === burn.id).map(heartNeed),
+      ...wanted.filter(({ event_id }) => event_id === burn.id).map((one) => heartNeed(one, at)),
     ]
   })
+
+  return needs.slice(0, MOST_NEEDS)
 }

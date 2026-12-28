@@ -7,6 +7,7 @@ import {
   CACHED_AT,
   cachedAt,
   cacheFor,
+  isOutdated,
   planFor,
   SHELL_CACHE,
   stamped,
@@ -93,6 +94,13 @@ describe('what the worker does with a request', () => {
 
 const answered = (contentType: string, init: { status?: number } = {}) =>
   new Response('body', { status: init.status ?? 200, headers: { 'content-type': contentType } })
+
+describe('what an earlier version kept', () => {
+  it('is dropped when it was read from the API, and nothing else is', () => {
+    expect(isOutdated('sage-burner-api-v1')).toBe(true)
+    expect([API_CACHE, SHELL_CACHE, 'another-app-v1'].filter(isOutdated)).toEqual([])
+  })
+})
 
 describe('what is worth keeping', () => {
   it('refuses a navigation that did not answer with the app', () => {

@@ -9,7 +9,7 @@ import type { GrottiWork } from './sync.ts'
 import { pantryItem, pantryItemPlace, pantryPlace } from '../db/schema.ts'
 import { bringStock, bringThings, itemsToBring, printOf } from './bringing.ts'
 import { applyPantryIn, linkItem, nameKey, placeName } from './copy.ts'
-import { saveSetting, seenIn } from './sync.ts'
+import { highestSeenIn, saveSetting } from './sync.ts'
 
 export interface Moving extends GrottiWork {
   report: (done: number, total: number) => void
@@ -97,7 +97,11 @@ const addPlaces = async (
       : failedAt(answer, `adding the room ${first.name}`)
   }
 
-  const added = answer.value.places.find(({ id }) => !household.places.some((place) => place.id === id))
+  const added = answer.value.places.find(
+    (place) =>
+      !household.places.some(({ id }) => id === place.id) &&
+      nameKey(placeName(place)) === nameKey(first.name),
+  )
   if (added === undefined) return failed(`Grotti did not add the room ${first.name}.`)
   linkPlace(moving.db, first.id, added.id)
   step()
@@ -181,7 +185,7 @@ const finish = (
   sent: ReadonlyMap<string, Sent>,
 ): 'done' | 'more' | 'replaced' =>
   db.transaction((tx) => {
-    if (seenIn(tx, at) === undefined) return 'replaced'
+    if (highestSeenIn(tx, at) === undefined) return 'replaced'
 
     const newRoom = tx.select().from(pantryPlace).where(isNull(pantryPlace.grotti_place_id)).get()
     if (newRoom !== undefined || leftToSend(tx, sent).length > 0) return 'more'
@@ -189,7 +193,13 @@ const finish = (
     listWhereItWas(tx, sent)
     applyPantryIn(tx, pantry, now)
     const made = now().toISOString()
-    saveSetting(tx, at, { seen: pantry.seen, read_at: made, moved_at: made, move_problem: null })
+    saveSetting(tx, at, {
+      seen: pantry.seen,
+      highest_seen: pantry.seen,
+      read_at: made,
+      moved_at: made,
+      move_problem: null,
+    })
 
     return 'done'
   })

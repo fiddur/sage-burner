@@ -8,8 +8,9 @@ import type { GrottiTokens } from './oauth.ts'
 import type { GrottiSetting } from './setting.ts'
 
 import { grottiSetting, INSTALLATION_ID } from '../db/schema.ts'
+import { meAnswer } from './answers.ts'
 import { refresh } from './oauth.ts'
-import { grottiSettingFor } from './setting.ts'
+import { grottiSettingFor, hasNeededRights } from './setting.ts'
 
 const RENEW_BEFORE_MS = 60_000
 
@@ -44,6 +45,9 @@ export const askWith =
       ? { ok: false, why: 'refused', status: reply.status, code: refused.data.error }
       : UNREACHABLE
   }
+
+const isForbidden = (answer: Answer<unknown>): boolean =>
+  !answer.ok && answer.why === 'refused' && answer.status === 403
 
 const isTooOld = (answer: Answer<unknown>): boolean =>
   !answer.ok && answer.why === 'refused' && answer.status === 401
@@ -115,6 +119,24 @@ export const createGrottiAsk = ({
     return mine
   }
 
+  const hasLostRights = async (setting: GrottiSetting): Promise<boolean> => {
+    const told = await askWith(http, setting)({ method: 'GET', path: '/api/me' })
+    const me = told.ok ? meAnswer.safeParse(told.value) : undefined
+
+    return me?.success === true && !hasNeededRights(me.data)
+  }
+
+  const noted = async (setting: GrottiSetting, answer: Answer<unknown>): Promise<Answer<unknown>> => {
+    if (isForbidden(answer) && (await hasLostRights(setting))) {
+      await noteStopped(setting)
+
+      return STOPPED
+    }
+    await noteHowItWent(setting, answer)
+
+    return answer
+  }
+
   const isRunningOut = ({ expires_at }: GrottiSetting): boolean =>
     Date.parse(expires_at) - now().getTime() <= RENEW_BEFORE_MS
 
@@ -128,18 +150,11 @@ export const createGrottiAsk = ({
     if (!ready.ok) return ready
 
     const first = await askWith(http, ready.value)(asking)
-    if (!isTooOld(first)) {
-      await noteHowItWent(ready.value, first)
-
-      return first
-    }
+    if (!isTooOld(first)) return await noted(ready.value, first)
 
     const again = await renewed(ready.value.access_token)
     if (!again.ok) return again
 
-    const second = await askWith(http, again.value)(asking)
-    await noteHowItWent(again.value, second)
-
-    return second
+    return await noted(again.value, await askWith(http, again.value)(asking))
   }
 }

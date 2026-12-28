@@ -564,6 +564,20 @@ describe('keeping the number of people', () => {
     expect(setBuyingFor).not.toHaveBeenCalled()
     expect(field).toHaveProperty('value', '40')
   })
+
+  it('does not take what a browser cannot read as a number for an emptied field', async () => {
+    onAPhone()
+    const setBuyingFor = vi.fn<ShoppingApi['setBuyingFor']>()
+    renderPage(stub({ setBuyingFor, getShoppingList: () => Promise.resolve({ list: null, buying_for: 40 }) }))
+
+    const field = await said()
+    Object.defineProperty(field, 'validity', { value: { badInput: true } })
+    fireEvent.input(field, { target: { value: '' } })
+    fireEvent.blur(field)
+
+    expect(setBuyingFor).not.toHaveBeenCalled()
+    await waitFor(() => expect(field).toHaveProperty('value', '40'))
+  })
 })
 
 describe('while the pantry is hidden', () => {
@@ -803,7 +817,7 @@ describe('a list kept in Grotti', () => {
     onAPhone()
     renderPage(withList({ ticked_before: ['Candles', 'Coffee'] }))
 
-    expect(await screen.findByText(/before Grotti was connected.*: Candles, Coffee\./)).toBeTruthy()
+    expect(await screen.findByText(/before this burn had a list in Grotti.*: Candles, Coffee\./)).toBeTruthy()
   })
 
   it('copies what is still to buy', async () => {

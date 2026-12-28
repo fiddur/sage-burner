@@ -56,6 +56,30 @@ describe('what the meals of a burn need', () => {
     expect((await needs())[0]).not.toHaveProperty('thing_id')
   })
 
+  it('does not ask for a thing that was ticked for that burn before Grotti, unless it was added since', async () => {
+    const [burn, other] = [await given().burn(), await given().burn()]
+    for (const one of [burn, other]) await given().tied(one, LIST, 1)
+    const rice = await given().thing('Rice')
+    await handle.db.insert(pantryPurchase).values({ event_id: burn, item_id: rice, bought_at: BOUGHT })
+    const sitting = await given().sitting(burn)
+    await given().line(sitting, { pantry_item_id: rice, amount: 1 })
+    await given().line(sitting, { pantry_item_id: rice, amount: 2, created_at: '2026-09-11T00:00:00.000Z' })
+    await given().line(await given().sitting(other), { pantry_item_id: rice, amount: 4 })
+
+    expect((await amounts()).toSorted()).toEqual([2, 4])
+  })
+
+  it('never sends more than Grotti takes, of one thing or in all', async () => {
+    const burn = await given().burn()
+    await given().tied(burn, LIST, 1000)
+    const sitting = await given().sitting(burn)
+    await given().line(sitting, { amount: 5000 })
+    expect(await amounts()).toEqual([1_000_000])
+
+    for (let at = 0; at < 2000; at += 1) await given().line(sitting)
+    expect(await needs()).toHaveLength(2000)
+  })
+
   it('counts those who are here that day and have a place', async () => {
     const burn = await given().burn({ member_cap: 3 })
     await given().tied(burn, LIST)
@@ -154,6 +178,20 @@ describe('what the meals of a burn need', () => {
 })
 
 describe('what people have a heart for', () => {
+  it('says at which burn it is wanted when two of them share a list', async () => {
+    const coffee = await given().thing('Coffee')
+    for (const name of ['Autumn burn', 'Winter burn']) {
+      const burn = await given().burn({ name })
+      await given().tied(burn, LIST)
+      await given().heart(await given().stay(burn), coffee)
+    }
+
+    expect((await needs()).map(({ label }) => label).toSorted()).toEqual([
+      'Autumn burn: 1 wants it',
+      'Winter burn: 1 wants it',
+    ])
+  })
+
   it('says how many want it, and never who', async () => {
     const burn = await given().burn()
     await given().tied(burn, LIST)

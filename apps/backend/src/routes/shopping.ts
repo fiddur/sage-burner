@@ -3,9 +3,10 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 
 import { apiRoutes, buyingForSchema, shoppingClearSchema, shoppingPutAwaySchema } from '@sage-burner/shared'
 import { eq } from 'drizzle-orm'
+import { randomUUID } from 'node:crypto'
 
 import type { GuardDeps } from '../auth/guards.ts'
-import type { ActingFor, Answer } from '../grotti/api.ts'
+import type { ActingFor, Answer, Stamp } from '../grotti/api.ts'
 import type { Grotti } from '../grotti/service.ts'
 
 import { createGuards } from '../auth/guards.ts'
@@ -73,7 +74,7 @@ export const registerShoppingRoutes = (app: FastifyInstance, { db, sessions, now
   const shoppingAs = async (
     request: OnBurn,
     reply: FastifyReply,
-  ): Promise<{ list_id: string; by: ActingFor } | undefined> => {
+  ): Promise<{ list_id: string; items: ReadonlySet<string>; by: ActingFor; stamp: Stamp } | undefined> => {
     const viewer = await viewerFor(request, { db, sessions })
     if (viewer === undefined) {
       void sendError(reply, 401)
@@ -87,7 +88,12 @@ export const registerShoppingRoutes = (app: FastifyInstance, { db, sessions, now
       return undefined
     }
 
-    return { list_id: list.id, by: { id: viewer.account_id, name: viewer.name ?? 'Somebody' } }
+    return {
+      list_id: list.id,
+      items: new Set(list.items.filter(({ removed }) => !removed).map(({ id }) => id)),
+      by: { id: viewer.account_id, name: viewer.name ?? 'Somebody' },
+      stamp: { id: randomUUID(), made_at: now().toISOString(), seen: list.seen },
+    }
   }
 
   const settled = async (reply: FastifyReply, list_id: string, done: Answer<unknown>) => {
@@ -106,7 +112,10 @@ export const registerShoppingRoutes = (app: FastifyInstance, { db, sessions, now
       const on = await shoppingAs(request, reply)
       if (on === undefined) return reply
 
-      return await settled(reply, on.list_id, await deed(on.list_id, request.params.itemId, on.by))
+      const { itemId } = request.params
+      if (!on.items.has(itemId)) return sendError(reply, 404)
+
+      return await settled(reply, on.list_id, await deed(on.list_id, itemId, on.by, on.stamp))
     }
 
   app.put<{ Params: { eventId: string; itemId: string } }>(
@@ -133,7 +142,10 @@ export const registerShoppingRoutes = (app: FastifyInstance, { db, sessions, now
       const on = await shoppingAs(request, reply)
       if (on === undefined) return reply
 
-      return await settled(reply, on.list_id, await api.clear(on.list_id, body.item_ids, on.by))
+      const here = body.item_ids.filter((id) => on.items.has(id))
+      if (here.length === 0) return reply.code(204).send()
+
+      return await settled(reply, on.list_id, await api.clear(on.list_id, here, on.by, on.stamp))
     },
   )
 
@@ -159,6 +171,8 @@ export const registerShoppingRoutes = (app: FastifyInstance, { db, sessions, now
       const on = await shoppingAs(request, reply)
       if (on === undefined) return reply
 
+      if (!on.items.has(body.item_id)) return sendError(reply, 404)
+
       const place_id = body.place_id === null ? undefined : await roomInGrotti(body.place_id)
       if (place_id === null) return sendError(reply, 400)
 
@@ -170,6 +184,7 @@ export const registerShoppingRoutes = (app: FastifyInstance, { db, sessions, now
           ...(body.amount === null ? {} : { amount: body.amount, unit: body.unit }),
         },
         on.by,
+        on.stamp,
       )
       if (put.ok) grotti.learn(put.value.changes.flatMap(({ thing }) => thing ?? []))
 

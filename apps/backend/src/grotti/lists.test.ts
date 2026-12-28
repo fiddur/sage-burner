@@ -307,7 +307,65 @@ describe('what somebody says there has to be more of', () => {
     await keep()
 
     expect(itemsOn(list.id)).toEqual(['Coffee filters'])
+    expect(await flagOf(id)).toMatchObject({ at: null, list_id: list.id })
+  })
+
+  it('is not added twice when it is taken back and asked for again while a meal needs it too', async () => {
+    const list = fake.addList('Food')
+    const sitting = await given().sitting(await burnWith(list.id))
+    const { id, by } = await givenFlagged()
+    const line = await given().line(sitting, { pantry_item_id: id })
+    await keep()
+    const kinds = () => fake.items[0]?.parts.map(({ kind }) => kind).toSorted()
+
+    await unflag(id)
+    await keep()
+    await flag(id, by)
+    await keep()
+    expect(kinds()).toEqual(['added', 'need'])
+
+    await unflag(id)
+    await handle.db.delete(mealIngredient).where(eq(mealIngredient.id, line))
+    await keep()
+    expect(itemsOn(list.id)).toEqual([])
     expect(await flagOf(id)).toEqual(NOTHING)
+  })
+
+  it.each([
+    ['cleared', (item: FakeGrotti['items'][number]) => (item.removed = {})],
+    [
+      'in the cart',
+      (item: FakeGrotti['items'][number]) => item.ticks.push({ by: { name: 'Bo' }, at: FLAGGED }),
+    ],
+  ])('does not go on to the next burn when it is %s', async (_how, happens) => {
+    const [last, next] = [fake.addList('Last'), fake.addList('Next')]
+    const burn = await burnWith(last.id)
+    await burnWith(next.id, { end_date: '2026-12-01' })
+    const { id } = await givenFlagged()
+    await keep()
+    for (const item of fake.items) happens(item)
+
+    await handle.db.update(event).set({ end_date: '2026-09-17' }).where(eq(event.id, burn))
+    await keep()
+
+    expect(itemsOn(next.id)).toEqual([])
+    expect(await flagOf(id)).toEqual(NOTHING)
+  })
+
+  it('is not added twice when Grotti was away, or the list was gone, for a while', async () => {
+    const list = fake.addList('Food')
+    await burnWith(list.id)
+    await givenFlagged()
+    await keep()
+
+    fake.lists.splice(0, 1, { ...list, gone: true })
+    await read(list.id)
+    fake.lists.splice(0, 1, list)
+    await keep()
+    await read(list.id)
+    await keep()
+
+    expect(fake.items[0]?.parts).toHaveLength(1)
   })
 
   it('is no longer asked for when it was bought and cleared', async () => {
@@ -384,6 +442,24 @@ describe('what somebody says there has to be more of', () => {
     await keep()
 
     expect(itemsOn(there.id)).toEqual(['Coffee filters'])
+  })
+})
+
+describe('when Grotti refuses what is needed', () => {
+  it('says so until it takes it', async () => {
+    const list = fake.addList('Food')
+    await given().line(await given().sitting(await burnWith(list.id)))
+    const refusing = createGrottiApi(async (asking) =>
+      asking.path.endsWith('/needs')
+        ? { ok: false, why: 'refused', status: 400, code: 'bad_request' }
+        : await fake.ask(asking),
+    )
+
+    await keepLists({ ...deps(), api: refusing })
+    expect(await heldLists()).toMatchObject([{ refused: true, sent_hash: null }])
+
+    await keep()
+    expect(await heldLists()).toMatchObject([{ refused: false }])
   })
 })
 

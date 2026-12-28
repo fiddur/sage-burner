@@ -229,15 +229,18 @@ describe('connecting again', () => {
     const burn = await on.given.burn()
     await on.given.tied(burn, on.fake.addList('Food').id)
     const before = await settingNow()
-    await on.db.update(grottiSetting).set({ trouble: 'stopped' })
+    await on.db.update(grottiSetting).set({ trouble: 'stopped', highest_seen: 7 })
+    const id = await on.given.thing('Lanterns', { grotti_thing_id: 'thing-1', grotti_seq: 5000 })
 
     expect(await connect(elin.cookie)).toMatch(/connected$/u)
+    expect((await on.db.select().from(pantryItem).where(eq(pantryItem.id, id)))[0]?.grotti_seq).toBe(0)
 
     expect(on.server.revoked).toEqual(['refresh-1'])
     expect(await settingNow()).toMatchObject({
       client_id: 'app_2',
       household_id: 'house',
       moved_at: before?.moved_at,
+      highest_seen: 7,
       trouble: null,
     })
     expect(await on.db.select().from(grottiList)).toHaveLength(1)
@@ -331,7 +334,7 @@ describe('disconnecting', () => {
       need_more_item_id: 'item-1',
     })
 
-    expect((await on.call(at('disconnectGrotti'), elin.cookie)).statusCode).toBe(204)
+    expect((await on.call(at('disconnectGrotti'), elin.cookie)).json()).toEqual({ has_ended: true })
 
     expect(on.server.revoked).toEqual(['refresh-1'])
     expect(await current(elin.cookie)).toMatchObject({ connection: null, lists: [], burns: [{ list: null }] })
@@ -339,8 +342,8 @@ describe('disconnecting', () => {
     expect((await on.db.select().from(pantryItem).where(eq(pantryItem.id, id)))[0]).toMatchObject({
       grotti_thing_id: 'thing-1',
       need_more_at: START.toISOString(),
-      need_more_list_id: null,
-      need_more_item_id: null,
+      need_more_list_id: 'list-1',
+      need_more_item_id: 'item-1',
     })
   })
 
@@ -349,8 +352,8 @@ describe('disconnecting', () => {
     await on.given.connection(on.server.issue())
     on.server.goesDown(true)
 
-    expect((await on.call(at('disconnectGrotti'), elin.cookie)).statusCode).toBe(204)
-    expect((await on.call(at('disconnectGrotti'), elin.cookie)).statusCode).toBe(204)
+    expect((await on.call(at('disconnectGrotti'), elin.cookie)).json()).toEqual({ has_ended: false })
+    expect((await on.call(at('disconnectGrotti'), elin.cookie)).json()).toEqual({ has_ended: true })
     expect(await settingNow()).toBeUndefined()
   })
 })

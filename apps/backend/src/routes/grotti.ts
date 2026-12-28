@@ -2,6 +2,7 @@ import type {
   GrottiAuthorizeResponse,
   GrottiBurn,
   GrottiConnection,
+  GrottiDisconnectResponse,
   GrottiOutcome,
   GrottiResponse,
   GrottiState,
@@ -38,7 +39,8 @@ import {
 import { grottiAddressOf } from '../grotti/http.ts'
 import { authorizeUrl, exchangeCode, registerApp, revoke } from '../grotti/oauth.ts'
 import { sendRefusal } from '../grotti/refusal.ts'
-import { grottiSettingFor, keepsPantry } from '../grotti/setting.ts'
+import { LIST_WAIT_MS, TROUBLED_WAIT_MS, within } from '../grotti/service.ts'
+import { grottiSettingFor, hasNeededRights, keepsPantry } from '../grotti/setting.ts'
 import { bodyOf, noStore, sendError } from '../http.ts'
 import { originOf } from '../shell.ts'
 import { openEventNow, todayIso } from './events.ts'
@@ -51,8 +53,6 @@ export interface GrottiRouteDeps extends GuardDeps {
 }
 
 export const GROTTI_NONCE_COOKIE = 'sage_grotti'
-
-const NEEDED_RIGHTS: readonly string[] = ['lists:write', 'pantry:write', 'people:act']
 
 const stateOf = (setting: GrottiSetting): GrottiState => {
   if (setting.household_id === null) return 'choosing'
@@ -93,6 +93,7 @@ export const registerGrottiRoutes = (
         list_id: grottiList.id,
         list_name: grottiList.name,
         gone_at: grottiList.gone_at,
+        refused: grottiList.refused,
       })
       .from(event)
       .leftJoin(eventShopping, eq(eventShopping.event_id, event.id))
@@ -100,13 +101,13 @@ export const registerGrottiRoutes = (
       .where(gte(event.end_date, todayIso(now)))
       .orderBy(asc(event.end_date), asc(event.start_date), asc(event.slug))
 
-    return rows.map(({ event_id, name, list_id, list_name, gone_at }) => ({
+    return rows.map(({ event_id, name, list_id, list_name, gone_at, refused }) => ({
       event_id,
       name,
       list:
         list_id === null || list_name === null
           ? null
-          : { id: list_id, name: list_name, gone: gone_at !== null },
+          : { id: list_id, name: list_name, gone: gone_at !== null, refused: refused === true },
     }))
   }
 
@@ -123,7 +124,7 @@ export const registerGrottiRoutes = (
 
   const connectionNow = async (setting: GrottiSetting): Promise<GrottiConnection> => {
     const state = stateOf(setting)
-    const households = state === 'choosing' ? await api.households() : undefined
+    const households = state === 'choosing' ? await within(api.households(), LIST_WAIT_MS) : undefined
     const { household_id, household_name, move_problem } = setting
     const moving = grotti.moving()
 
@@ -143,7 +144,11 @@ export const registerGrottiRoutes = (
   const current = async (): Promise<GrottiResponse> => {
     const setting = await grottiSettingFor(db)
     const at = await grotti.link.working()
-    const lists = at === undefined ? undefined : await at.api.lists(at.household_id)
+    const isDown = setting?.trouble === 'unreachable'
+    const lists =
+      at === undefined
+        ? undefined
+        : await within(at.api.lists(at.household_id), isDown ? TROUBLED_WAIT_MS : LIST_WAIT_MS)
 
     return {
       connection: setting === undefined ? null : await connectionNow(setting),
@@ -201,7 +206,7 @@ export const registerGrottiRoutes = (
     const theirs = createGrottiApi(askWith(http, { address, access_token: tokens.access_token }))
     const [me, households] = [await theirs.me(), await theirs.households()]
 
-    if (me.ok && !NEEDED_RIGHTS.every((right) => me.value.rights.includes(right))) {
+    if (me.ok && !hasNeededRights(me.value)) {
       await revoke(http, address, tokens.refresh_token)
 
       return 'missing-rights'
@@ -295,10 +300,13 @@ export const registerGrottiRoutes = (
     void noStore(reply)
 
     const setting = await grottiSettingFor(db)
-    if (setting !== undefined) await revoke(http, setting.address, setting.refresh_token)
+    const has_ended =
+      setting === undefined ||
+      setting.trouble === 'stopped' ||
+      (await revoke(http, setting.address, setting.refresh_token))
     forgetConnection(db)
 
-    return reply.code(204).send()
+    return { has_ended } satisfies GrottiDisconnectResponse
   })
 
   app.put<{ Params: { eventId: string } }>(apiRoutes.setBurnShoppingList.fastify, async (request, reply) => {

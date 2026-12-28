@@ -1,4 +1,4 @@
-import { and, eq, gt, isNotNull, lt, or } from 'drizzle-orm'
+import { and, eq, gt, lt } from 'drizzle-orm'
 
 import type { Database } from '../db/index.ts'
 import type { GrottiTokens } from './oauth.ts'
@@ -59,13 +59,18 @@ export interface Connected {
 const keptFrom = (
   before: GrottiSetting | undefined,
   { address, households }: Connected,
-): Pick<GrottiSetting, 'household_id' | 'household_name' | 'moved_at'> | undefined => {
+): Pick<GrottiSetting, 'highest_seen' | 'household_id' | 'household_name' | 'moved_at'> | undefined => {
   const same =
     before?.address === address ? households.find(({ id }) => id === before.household_id) : undefined
 
   return before === undefined || same === undefined
     ? undefined
-    : { household_id: same.id, household_name: same.name, moved_at: before.moved_at }
+    : {
+        household_id: same.id,
+        household_name: same.name,
+        moved_at: before.moved_at,
+        highest_seen: before.highest_seen,
+      }
 }
 
 export const saveConnection = (
@@ -84,6 +89,7 @@ export const saveConnection = (
     household_id: only?.id ?? null,
     household_name: only?.name ?? null,
     moved_at: null,
+    highest_seen: 0,
     ...kept,
     connected_by: made.account_id,
     connected_at: now.toISOString(),
@@ -97,19 +103,10 @@ export const saveConnection = (
     db.transaction((tx) => {
       if (kept === undefined) {
         tx.delete(grottiList).run()
-        tx.update(pantryItem)
-          .set({ need_more_list_id: null, need_more_item_id: null, grotti_seq: 0 })
-          .where(
-            or(
-              gt(pantryItem.grotti_seq, 0),
-              isNotNull(pantryItem.need_more_list_id),
-              isNotNull(pantryItem.need_more_item_id),
-            ),
-          )
-          .run()
       } else {
         tx.update(grottiList).set({ sent_hash: null, gone_at: null }).run()
       }
+      tx.update(pantryItem).set({ grotti_seq: 0 }).run()
 
       tx.insert(grottiSetting)
         .values({ id: INSTALLATION_ID, ...row })
@@ -126,10 +123,6 @@ export const forgetConnection = (db: Database): void => {
     tx.delete(grottiSetting).run()
     tx.delete(grottiState).run()
     tx.delete(grottiList).run()
-    tx.update(pantryItem)
-      .set({ need_more_list_id: null, need_more_item_id: null })
-      .where(or(isNotNull(pantryItem.need_more_list_id), isNotNull(pantryItem.need_more_item_id)))
-      .run()
   })
 }
 

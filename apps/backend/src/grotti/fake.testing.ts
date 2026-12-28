@@ -6,7 +6,10 @@ interface FakeStock {
   amounts: { amount: number; unit: string | null }[]
   counted_by: { name: string } | null
   counted_at: string | null
+  added: { by: { name: string }; at: string; amount: number; unit: string | null }[]
+  used_up: { by: { name: string }; at: string } | null
   spot: string
+  spot_at: string | null
 }
 
 interface FakeThing {
@@ -76,7 +79,6 @@ const ORGANISER = 'Organiser'
 
 const refused = (status: number, code: string): Refusal => ({ ok: false, why: 'refused', status, code })
 
-/** Speaks as Grotti's API does, with the merging, units and needs that are bought left out. */
 export const createFakeGrotti = ({
   at = '2026-09-18T12:00:00.000Z',
   role = 'runs',
@@ -92,6 +94,7 @@ export const createFakeGrotti = ({
   let seq = 0
   let made = 0
   let down: Refusal | undefined
+  let silent: { method: string; path: RegExp } | undefined
   let started_over = 0
 
   const nextId = (what: string) => `${what}-${(made += 1)}`
@@ -149,27 +152,82 @@ export const createFakeGrotti = ({
     return touched(thing)
   }
 
-  const count = (thing: FakeThing, sent: Sent) => {
-    const place_id = sent.place_id ?? null
+  const rowIn = (thing: FakeThing, place_id: string | null): FakeStock => {
     const held = thing.stock.find((one) => one.place_id === place_id)
-    const counted_at = sent.change?.made_at ?? at
     const stock: FakeStock = held ?? {
       place_id,
       level: 'not_counted',
       amounts: [],
       counted_by: null,
       counted_at: null,
+      added: [],
+      used_up: null,
       spot: '',
+      spot_at: null,
     }
     if (held === undefined) thing.stock.push(stock)
-    if (sent.spot !== undefined) stock.spot = sent.spot
 
-    if (stock.counted_at === null || stock.counted_at <= counted_at) {
-      stock.level = sent.level ?? 'some'
-      stock.amounts = sent.amount === undefined ? [] : [{ amount: sent.amount, unit: sent.unit ?? null }]
-      stock.counted_by = who(sent)
-      stock.counted_at = counted_at
+    return stock
+  }
+
+  const isReplayed = (change: Stamp | undefined): boolean => {
+    if (change === undefined) return false
+    const was_there = stamps.has(change.id)
+    stamps.add(change.id)
+
+    return was_there
+  }
+
+  const laterThan = (made_at: string, isStamped: boolean) => (than: string | null) =>
+    than === null || (isStamped ? than < made_at : than <= made_at)
+
+  const count = (thing: FakeThing, sent: Sent) => {
+    const { change } = sent
+    if (isReplayed(change)) return thing
+
+    const stock = rowIn(thing, sent.place_id ?? null)
+    const made_at = change?.made_at ?? at
+    const isLater = laterThan(made_at, change !== undefined)
+
+    if (sent.spot !== undefined && isLater(stock.spot_at)) {
+      stock.spot = sent.spot
+      stock.spot_at = made_at
     }
+    if (stock.used_up !== null && !isLater(stock.used_up.at)) return touched(thing)
+
+    if (isLater(stock.counted_at)) {
+      const later = stock.added.filter((one) => one.at > made_at)
+      const { level = 'some', amount, unit = null } = sent
+      stock.level = later.length > 0 ? 'some' : level
+      stock.amounts = [...(amount === undefined ? [] : [{ amount, unit }]), ...later].map((one) => ({
+        amount: one.amount,
+        unit: one.unit,
+      }))
+      stock.counted_by = who(sent)
+      stock.counted_at = made_at
+      stock.added = later
+      stock.used_up = null
+    }
+
+    return touched(thing)
+  }
+
+  const putIn = (thing: FakeThing, place_id: string | null, amount: number, unit: string, made_at = at) => {
+    const stock = rowIn(thing, place_id)
+    const same = stock.amounts.find((one) => one.unit === unit)
+    stock.level = 'some'
+    if (same === undefined) stock.amounts.push({ amount, unit })
+    else same.amount += amount
+    stock.added.push({ by: { name: ORGANISER }, at: made_at, amount, unit })
+
+    return touched(thing)
+  }
+
+  const useUp = (thing: FakeThing, place_id: string | null, made_at = at) => {
+    const stock = rowIn(thing, place_id)
+    stock.level = 'out'
+    stock.amounts = []
+    stock.used_up = { by: { name: ORGANISER }, at: made_at }
 
     return touched(thing)
   }
@@ -276,8 +334,7 @@ export const createFakeGrotti = ({
   }
 
   const addItems = (list_id: string, sent: Sent) => {
-    if (sent.change !== undefined && stamps.has(sent.change.id)) return
-    if (sent.change !== undefined) stamps.add(sent.change.id)
+    if (isReplayed(sent.change)) return
 
     for (const { id = nextId('item'), name = '', thing_id: wanted } of sent.items ?? []) {
       const thing_id = wanted === undefined ? null : (thingOf(wanted)?.id ?? null)
@@ -388,6 +445,15 @@ export const createFakeGrotti = ({
       }, true),
     ],
     ['PUT', /^\/api\/things\/([^/]+)\/stock$/u, onThing(count)],
+    [
+      'GET',
+      /^\/api\/things\/([^/]+)$/u,
+      ([id = '']) => {
+        const thing = thingOf(id)
+
+        return thing === undefined ? refused(404, 'not_found') : ok({ thing, on_lists: [] })
+      },
+    ],
     ['GET', /^\/api\/lists$/u, () => ok({ lists: lists.filter((one) => one.gone !== true) })],
     [
       'POST',
@@ -459,6 +525,9 @@ export const createFakeGrotti = ({
 
   const ask: Ask = async (asking) => {
     if (down !== undefined) return down
+    if (asking.method === silent?.method && silent.path.test(asking.path)) {
+      return { ok: false, why: 'unreachable' }
+    }
     asked.push(asking)
 
     return structuredClone(answer(asking))
@@ -486,9 +555,14 @@ export const createFakeGrotti = ({
       return list
     },
     count: (thing: FakeThing, sent: Sent) => count(thing, sent),
+    putIn,
+    useUp,
     touched,
     breaks: (why: 'stopped' | 'unreachable' | undefined) => {
       down = why === undefined ? undefined : { ok: false, why }
+    },
+    isSilentOn: (method: string, path: RegExp) => {
+      silent = { method, path }
     },
     startsOver: () => {
       started_over = seq + 1

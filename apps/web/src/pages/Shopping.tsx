@@ -184,10 +184,10 @@ const ToShop = ({
     setTyped(undefined)
   })
 
-  const saveHeads = () => {
+  const saveHeads = (isUnreadable: boolean) => {
     if (typed === undefined) return
 
-    const wanted = headsFrom(typed)
+    const wanted = isUnreadable ? undefined : headsFrom(typed)
     if (wanted === undefined || wanted === buying_for) {
       setTyped(undefined)
       return
@@ -248,7 +248,7 @@ const ToShop = ({
             disabled={saving.busy}
             value={typed ?? String(buying_for ?? '')}
             onInput={(entered) => setTyped(entered.currentTarget.value)}
-            onBlur={saveHeads}
+            onBlur={(left) => saveHeads(left.currentTarget.validity.badInput)}
             onKeyDown={(pressed) => {
               if (pressed.key === 'Enter') pressed.currentTarget.blur()
             }}

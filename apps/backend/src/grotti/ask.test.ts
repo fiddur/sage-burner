@@ -7,6 +7,7 @@ import type { GrottiHttp } from './http.ts'
 import { createDb, runMigrations } from '../db/index.ts'
 import { grottiSetting, INSTALLATION_ID } from '../db/schema.ts'
 import { createGrottiAsk } from './ask.ts'
+import { createFakeGrotti } from './fake.testing.ts'
 import { createFakeGrottiHttp, GROTTI_ADDRESS } from './http.testing.ts'
 import { grottiSettingFor } from './setting.ts'
 
@@ -21,14 +22,17 @@ afterEach(() => {
   handle = undefined
 })
 
+const COUNTING = { method: 'PUT', path: '/api/things/none/stock' } as const
+
 const build = async (
   over: Partial<typeof grottiSetting.$inferInsert> = {},
   wrap = (http: GrottiHttp) => http,
+  fake = createFakeGrotti(),
 ) => {
   handle = createDb({ url: ':memory:' })
   runMigrations(handle)
   const { db } = handle
-  const server = createFakeGrottiHttp()
+  const server = createFakeGrottiHttp(fake)
   await db.insert(grottiSetting).values({
     id: INSTALLATION_ID,
     address: GROTTI_ADDRESS,
@@ -51,6 +55,31 @@ const build = async (
     },
   }
 }
+
+describe('when somebody has taken a right away in Grotti', () => {
+  const forbidding =
+    (http: GrottiHttp): GrottiHttp =>
+    async (request) =>
+      request.method === 'PUT' ? { status: 403, body: { error: 'not_allowed' } } : await http(request)
+
+  it('has stopped when it was one that is needed', async () => {
+    const { ask, setting } = await build(
+      {},
+      forbidding,
+      createFakeGrotti({ rights: ['lists:write', 'people:act'] }),
+    )
+
+    expect(await ask(COUNTING)).toEqual({ ok: false, why: 'stopped' })
+    expect((await setting()).trouble).toBe('stopped')
+  })
+
+  it('is only refused when every right is there', async () => {
+    const { ask, setting } = await build({}, forbidding)
+
+    expect(await ask(COUNTING)).toMatchObject({ ok: false, why: 'refused', status: 403 })
+    expect((await setting()).trouble).toBeNull()
+  })
+})
 
 describe('asking with the tokens that are saved', () => {
   it('asks once and renews nothing while the token is good', async () => {

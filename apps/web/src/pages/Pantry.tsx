@@ -143,6 +143,27 @@ interface PantryEdit extends PantryDraft {
   allergy_item_ids: string[]
 }
 
+interface PantryChanges {
+  fields: Omit<PantryEdit, 'name' | 'note' | 'places'> & Partial<Pick<PantryEdit, 'name' | 'note'>>
+  put: Placing[]
+  out: string[]
+}
+
+export const changesIn = (
+  start: Pick<PantryItem, 'name' | 'note' | 'places'>,
+  { name, note, places, ...own }: PantryEdit,
+): PantryChanges => ({
+  fields: {
+    ...own,
+    ...(name === start.name ? {} : { name }),
+    ...(note === start.note ? {} : { note }),
+  },
+  put: places.filter(({ place_id, spot }) => spotIn(start.places, place_id) !== spot),
+  out: start.places
+    .map(({ place_id }) => place_id)
+    .filter((id) => !places.some(({ place_id }) => place_id === id)),
+})
+
 const BLANK: PantryDraft = { kind: 'staple', name: '', unit: 'pcs', note: '', places: [] }
 
 const nothing = (): {
@@ -279,6 +300,12 @@ const PantryShown = ({ api }: { api: PantryApi }) => {
     run(() => api.putPantrySpot(itemId, placeId, { spot }), 'Could not save where that is.')
   }
 
+  const save = async (itemId: string, { fields, put: wanted, out }: PantryChanges) => {
+    const { item } = await api.updatePantryItem(itemId, fields)
+    for (const { place_id, spot } of wanted) await api.putPantrySpot(item.id, place_id, { spot })
+    for (const placeId of out) await api.removePantrySpot(item.id, placeId)
+  }
+
   const put = () => {
     if (draft.name.trim() === '') {
       setError('A thing needs a name before it can go on the list.')
@@ -383,7 +410,7 @@ const PantryShown = ({ api }: { api: PantryApi }) => {
                       onCancel={() => setEditing(undefined)}
                       onSave={(changes) =>
                         run(async () => {
-                          await api.updatePantryItem(item.id, changes)
+                          await save(item.id, changes)
                           setEditing(undefined)
                         }, nameClash('Could not save that.'))
                       }
@@ -1444,8 +1471,9 @@ const ItemFields = ({
   places: readonly PantryPlace[]
   busy: boolean
   onCancel: () => void
-  onSave: (changes: PantryEdit) => void
+  onSave: (changes: PantryChanges) => void
 }) => {
+  const [start] = useState(item)
   const [held, setHeld] = useState({
     kind: item.kind,
     name: item.name,
@@ -1557,14 +1585,16 @@ const ItemFields = ({
           busyLabel="Saving…"
           type="button"
           onClick={() =>
-            onSave({
-              kind: held.kind,
-              name: held.name.trim(),
-              unit: held.unit.trim(),
-              note: held.note.trim(),
-              allergy_item_ids: held.allergy_item_ids,
-              places: held.places.map((one) => ({ place_id: one.place_id, spot: one.spot.trim() })),
-            })
+            onSave(
+              changesIn(start, {
+                kind: held.kind,
+                name: held.name.trim(),
+                unit: held.unit.trim(),
+                note: held.note.trim(),
+                allergy_item_ids: held.allergy_item_ids,
+                places: held.places.map((one) => ({ place_id: one.place_id, spot: one.spot.trim() })),
+              }),
+            )
           }
         />
         <button type="button" class="link-button" disabled={busy} onClick={onCancel}>

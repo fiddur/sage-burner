@@ -13,7 +13,7 @@ import {
   grottiListText,
   grottiSections,
   haveSaid,
-  MAX_UNIT,
+  MAX_GROTTI_UNIT,
   quantitiesSaid,
   quantitySaid,
   reasonsSaid,
@@ -52,7 +52,7 @@ const boughtSaid = (item: ShoppingItem): string =>
     )
     .join(' · ')
 
-const KEPT = 'Somebody took this off while it was being changed. Settle it in Grotti.'
+const KEPT = 'Somebody took this off while it was being changed. An organiser can settle it in Grotti.'
 
 interface RowsProps {
   items: readonly ShoppingItem[]
@@ -147,7 +147,8 @@ export const GrottiList = ({
 
       {list.ticked_before.length > 0 && (
         <p class="form-note">
-          Ticked off before Grotti was connected, so not asked for: {list.ticked_before.join(', ')}.
+          Ticked off here before this burn had a list in Grotti, so not asked for:{' '}
+          {list.ticked_before.join(', ')}.
         </p>
       )}
     </>
@@ -411,7 +412,7 @@ const PutAway = ({
         <span>Unit</span>
         <input
           type="text"
-          maxLength={MAX_UNIT}
+          maxLength={MAX_GROTTI_UNIT}
           disabled={off}
           value={unit}
           onInput={(typed) => setUnit(typed.currentTarget.value)}

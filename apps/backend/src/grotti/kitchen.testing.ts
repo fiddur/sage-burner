@@ -33,6 +33,8 @@ export const stockOf = (over: Partial<GrottiStock> = {}): GrottiStock => ({
   amounts: [],
   counted_by: { name: 'Kim' },
   counted_at: '2026-09-10T10:00:00.000Z',
+  added: [],
+  used_up: null,
   spot: '',
   ...over,
 })

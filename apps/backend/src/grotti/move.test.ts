@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Ask, Asking } from './api.ts'
 import type { Kitchen } from './kitchen.testing.ts'
 
-import { account, pantryItem } from '../db/schema.ts'
+import { account, grottiSetting, pantryItem } from '../db/schema.ts'
 import { createGrottiApi } from './api.ts'
 import { createFakeGrotti } from './fake.testing.ts'
 import { NOW, openKitchen } from './kitchen.testing.ts'
@@ -302,14 +302,22 @@ describe('moving again', () => {
     expect(everything()).toEqual(before)
   })
 
-  it('sends a count with the same stamp, so that Grotti counts it once', async () => {
+  it('sends a count with the same stamp when the answer was lost, so that Grotti counts it once', async () => {
     kitchen.item('Rice', counted('plenty'))
-    const stamps = () => fake.asked.flatMap(({ path, body }) => (path.endsWith('/stock') ? [body] : []))
+    const sent: Asking[] = []
+    const stamps = () => sent.map(({ body }) => body)
 
-    await move(async (asking) =>
-      asking.path.endsWith('/pantry') ? { ok: false, why: 'unreachable' } : await fake.ask(asking),
-    )
-    await move()
+    await move(async (asking) => {
+      if (!asking.path.endsWith('/stock')) return await fake.ask(asking)
+      sent.push(asking)
+
+      return { ok: false, why: 'unreachable' }
+    })
+    await move(async (asking) => {
+      if (asking.path.endsWith('/stock')) sent.push(asking)
+
+      return await fake.ask(asking)
+    })
 
     expect(stamps()).toHaveLength(2)
     expect(stamps()[0]).toEqual(stamps()[1])
@@ -367,6 +375,128 @@ describe('moving again', () => {
     expect(answer).toEqual({ ok: true })
     expect(fake.things.map(({ name }) => name)).toEqual(['Rice', 'Late'])
     expect(kitchen.itemNow(rice.id).stock_level).toBe('plenty')
+  })
+})
+
+describe('moving what an earlier connection left', () => {
+  const again = async () => {
+    kitchen.db.update(grottiSetting).set({ moved_at: null }).run()
+
+    return await move()
+  }
+
+  const placeNamed = (name: string) => {
+    const found = fake.places.find((place) => place.name === name)
+    if (found === undefined) throw new Error(`no ${name} in Grotti`)
+
+    return found.id
+  }
+
+  const riceInCellar = () => {
+    const rice = kitchen.item('Rice', counted('some', { stock_amount: 2 }))
+    kitchen.put(rice.id, kitchen.room('Cellar').id, 'R2')
+
+    return rice
+  }
+
+  it('never adds up what was put in there after the count', async () => {
+    const rice = riceInCellar()
+    await move()
+    fake.putIn(thingNamed('Rice'), placeNamed('Cellar'), 1, 'kg')
+    await again()
+    expect(kitchen.itemNow(rice.id).stock_amount).toBe(3)
+    fake.asked.length = 0
+
+    for (let round = 0; round < 2; round += 1) await again()
+
+    expect(stockIn('Rice')).toMatchObject([{ amounts: [{ amount: 3, unit: 'kg' }], spot: 'R2' }])
+    expect(kitchen.itemNow(rice.id).stock_amount).toBe(3)
+    expect(fake.asked.filter(({ path }) => path.endsWith('/stock'))).toEqual([])
+  })
+
+  it('does not bring back what was used up there', async () => {
+    const rice = riceInCellar()
+    await move()
+    fake.useUp(thingNamed('Rice'), placeNamed('Cellar'))
+    await again()
+    await again()
+
+    expect(stockIn('Rice')).toMatchObject([{ level: 'out' }])
+    expect(kitchen.itemNow(rice.id).stock_level).toBe('out')
+  })
+
+  it('sends what was counted here since then', async () => {
+    const rice = riceInCellar()
+    await move()
+    kitchen.db
+      .update(pantryItem)
+      .set({ counts: [], stock_level: 'some', stock_amount: 7, counted_at: NOW })
+      .where(eq(pantryItem.id, rice.id))
+      .run()
+
+    await again()
+
+    expect(stockIn('Rice')).toMatchObject([{ amounts: [{ amount: 7, unit: 'kg' }] }])
+  })
+
+  it('leaves amounts that are not one amount as they are there, also when those here are newer', async () => {
+    const cellar = kitchen.room('Cellar')
+    const amounts = [
+      { amount: 2, unit: 'pkt' },
+      { amount: 500, unit: 'g' },
+    ]
+    const rice = kitchen.item(
+      'Rice',
+      counted('some', {
+        counts: [{ place_id: cellar.id, level: 'some', amounts, by_name: 'Robin', at: NOW }],
+      }),
+    )
+    kitchen.put(rice.id, cellar.id)
+    const place = fake.addPlace('Cellar')
+    fake.count(fake.addThing('Rice'), {
+      place_id: place.id,
+      amount: 1,
+      unit: 'pkt',
+      change: { id: 'x', made_at: COUNTED, seen: 0 },
+    })
+
+    await move()
+
+    expect(stockIn('Rice')).toMatchObject([{ amounts: [{ amount: 1, unit: 'pkt' }] }])
+  })
+
+  it('tells the spot where Grotti has the thing in that room without one, and leaves its count', async () => {
+    const [cellar, hallway] = [kitchen.room('Cellar'), kitchen.room('Hallway')]
+    const thing = fake.addThing('Rice')
+    fake.count(thing, { place_id: fake.addPlace('Cellar').id, level: 'plenty' })
+    fake.count(thing, { place_id: fake.addPlace('Hallway').id, level: 'plenty', spot: 'top shelf' })
+    const rice = kitchen.item('Rice', counted('some', { stock_amount: 2 }))
+    kitchen.put(rice.id, cellar.id, 'R2')
+    kitchen.put(rice.id, hallway.id, 'bucket')
+
+    await move()
+
+    expect(stockIn('Rice')).toMatchObject([
+      { place: 'Cellar', level: 'plenty', spot: 'R2', by: 'Organiser' },
+      { place: 'Hallway', level: 'plenty', spot: 'top shelf' },
+    ])
+    expect(kitchen.placesOf(rice.id)).toEqual([
+      { name: 'Cellar', spot: 'R2' },
+      { name: 'Hallway', spot: 'top shelf' },
+    ])
+  })
+
+  it('links a room to the one it added, also when somebody adds another at the same time', async () => {
+    const cellar = kitchen.room('Cellar')
+
+    await move(async (asking) => {
+      if (asking.method === 'POST' && asking.path.endsWith('/places')) fake.addPlace('Attic')
+
+      return await fake.ask(asking)
+    })
+
+    expect(kitchen.rooms().find(({ id }) => id === cellar.id)?.grotti_place_id).toBe(placeNamed('Cellar'))
+    expect(kitchen.rooms().map(({ name }) => name)).toEqual(['Attic', 'Cellar'])
   })
 })
 

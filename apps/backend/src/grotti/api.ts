@@ -6,6 +6,7 @@ import type {
   GrottiList,
   GrottiMe,
   GrottiPantry,
+  GrottiThing,
   GrottiWritten,
 } from './answers.ts'
 
@@ -18,6 +19,7 @@ import {
   listsAnswer,
   meAnswer,
   pantryAnswer,
+  thingDetailAnswer,
   writtenAnswer,
 } from './answers.ts'
 
@@ -84,6 +86,7 @@ export interface GrottiApi {
   household: (id: string) => Promise<Answer<GrottiHousehold>>
   addPlace: (household: string, name: string) => Promise<Answer<GrottiHousehold>>
   pantry: (household: string) => Promise<Answer<GrottiPantry>>
+  thing: (id: string) => Promise<Answer<GrottiThing>>
   changes: (after: number) => Promise<Answer<GrottiChanges>>
   addThings: (household: string, things: NewThing[], by?: ActingFor) => Promise<Answer<GrottiWritten>>
   updateThing: (
@@ -110,10 +113,10 @@ export interface GrottiApi {
     stamp: Stamp,
   ) => Promise<Answer<true>>
   removeItem: (list: string, item: string, by: ActingFor) => Promise<Answer<true>>
-  tick: (list: string, item: string, by: ActingFor) => Promise<Answer<true>>
-  untick: (list: string, item: string, by: ActingFor) => Promise<Answer<true>>
-  clear: (list: string, items: string[], by: ActingFor) => Promise<Answer<true>>
-  putAway: (list: string, putting: PuttingAway, by: ActingFor) => Promise<Answer<GrottiWritten>>
+  tick: (list: string, item: string, by: ActingFor, stamp: Stamp) => Promise<Answer<true>>
+  untick: (list: string, item: string, by: ActingFor, stamp: Stamp) => Promise<Answer<true>>
+  clear: (list: string, items: string[], by: ActingFor, stamp: Stamp) => Promise<Answer<true>>
+  putAway: (list: string, putting: PuttingAway, by: ActingFor, stamp: Stamp) => Promise<Answer<GrottiWritten>>
 }
 
 export const mapped = <T, U>(answer: Answer<T>, change: (value: T) => U): Answer<U> =>
@@ -150,6 +153,8 @@ export const createGrottiApi = (ask: Ask): GrottiApi => {
     addPlace: (id, name) =>
       read(householdAnswer, { method: 'POST', path: `${household(id)}/places`, body: { name } }),
     pantry: (id) => read(pantryAnswer, { method: 'GET', path: `${household(id)}/pantry` }),
+    thing: async (id) =>
+      mapped(await read(thingDetailAnswer, { method: 'GET', path: thing(id) }), (detail) => detail.thing),
     changes: (after) => read(changesAnswer, { method: 'GET', path: `/api/changes?after=${after}` }),
     addThings: (id, things, acting_for) =>
       read(writtenAnswer, {
@@ -187,17 +192,17 @@ export const createGrottiApi = (ask: Ask): GrottiApi => {
       }),
     removeItem: (on, id, acting_for) =>
       read(doneAnswer, { method: 'POST', path: `${item(on, id)}/remove`, body: { acting_for } }),
-    tick: (on, id, acting_for) =>
-      read(doneAnswer, { method: 'POST', path: `${item(on, id)}/tick`, body: { acting_for } }),
-    untick: (on, id, acting_for) =>
-      read(doneAnswer, { method: 'POST', path: `${item(on, id)}/untick`, body: { acting_for } }),
-    clear: (id, item_ids, acting_for) =>
-      read(doneAnswer, { method: 'POST', path: `${list(id)}/clear`, body: { item_ids, acting_for } }),
-    putAway: (id, putting, acting_for) =>
+    tick: (on, id, acting_for, change) =>
+      read(doneAnswer, { method: 'POST', path: `${item(on, id)}/tick`, body: { acting_for, change } }),
+    untick: (on, id, acting_for, change) =>
+      read(doneAnswer, { method: 'POST', path: `${item(on, id)}/untick`, body: { acting_for, change } }),
+    clear: (id, item_ids, acting_for, change) =>
+      read(doneAnswer, { method: 'POST', path: `${list(id)}/clear`, body: { item_ids, acting_for, change } }),
+    putAway: (id, putting, acting_for, change) =>
       read(writtenAnswer, {
         method: 'POST',
         path: `${list(id)}/put-away`,
-        body: { items: [putting], acting_for },
+        body: { items: [putting], acting_for, change },
       }),
   }
 }

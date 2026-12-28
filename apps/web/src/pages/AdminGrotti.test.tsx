@@ -262,7 +262,11 @@ describe('Grotti at work', () => {
   ]
 
   const BURNS: GrottiResponse['burns'] = [
-    { event_id: 'e-1', name: 'Summer burn', list: { id: 'l-1', name: 'Summer shopping', gone: false } },
+    {
+      event_id: 'e-1',
+      name: 'Summer burn',
+      list: { id: 'l-1', name: 'Summer shopping', gone: false, refused: false },
+    },
     { event_id: 'e-2', name: 'Winter burn', list: null },
   ]
 
@@ -320,7 +324,11 @@ describe('Grotti at work', () => {
   it('says that a list is deleted, and still names it', async () => {
     renderPage(
       working({}, [
-        { event_id: 'e-1', name: 'Summer burn', list: { id: 'l-9', name: 'Old one', gone: true } },
+        {
+          event_id: 'e-1',
+          name: 'Summer burn',
+          list: { id: 'l-9', name: 'Old one', gone: true, refused: false },
+        },
       ]),
     )
 
@@ -349,28 +357,42 @@ describe('Grotti at work', () => {
     expect(screen.queryByRole('button', { name: 'Connect again' })).toBeNull()
   })
 
-  it('asks before disconnecting, and hides the pantry after it', async () => {
-    let grotti = answer()
-    const disconnectGrotti = vi.fn<AdminGrottiApi['disconnectGrotti']>(() => {
-      grotti = NOTHING
-      return Promise.resolve()
-    })
-    renderPage(
-      stub(NOTHING, {
-        disconnectGrotti,
-        getGrotti: () => Promise.resolve(grotti),
-        getInstallation: () => Promise.resolve(installed(grotti.connection !== null)),
-      }),
-    )
-    await waitFor(() => expect(screen.getByTestId('shown').textContent).toBe('shown'))
+  it('says that Grotti does not take what a burn needs', async () => {
+    const list = { id: 'l-1', name: 'Summer shopping', gone: false, refused: true }
+    renderPage(working({}, [{ event_id: 'e-1', name: 'Summer burn', list }]))
 
-    fireEvent.click(screen.getByRole('button', { name: 'Disconnect Grotti' }))
-    expect(screen.getByText(/The pantry stays here as it was last seen/)).toBeTruthy()
-    expect(disconnectGrotti).not.toHaveBeenCalled()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Really disconnect Grotti' }))
-
-    expect(await screen.findByLabelText('Address of Grotti')).toBeTruthy()
-    expect(screen.getByTestId('shown').textContent).toBe('hidden')
+    expect(await screen.findByText(/Grotti does not take what this burn needs/)).toBeTruthy()
   })
+
+  it.each([
+    [true, 0],
+    [false, 1],
+  ])(
+    'asks before disconnecting, and hides the pantry after it (ended there: %s)',
+    async (has_ended, notes) => {
+      let grotti = answer()
+      const disconnectGrotti = vi.fn<AdminGrottiApi['disconnectGrotti']>(() => {
+        grotti = NOTHING
+        return Promise.resolve({ has_ended })
+      })
+      renderPage(
+        stub(NOTHING, {
+          disconnectGrotti,
+          getGrotti: () => Promise.resolve(grotti),
+          getInstallation: () => Promise.resolve(installed(grotti.connection !== null)),
+        }),
+      )
+      await waitFor(() => expect(screen.getByTestId('shown').textContent).toBe('shown'))
+
+      fireEvent.click(screen.getByRole('button', { name: 'Disconnect Grotti' }))
+      expect(screen.getByText(/The pantry stays here as it was last seen/)).toBeTruthy()
+      expect(disconnectGrotti).not.toHaveBeenCalled()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Really disconnect Grotti' }))
+
+      expect(await screen.findByLabelText('Address of Grotti')).toBeTruthy()
+      expect(screen.getByTestId('shown').textContent).toBe('hidden')
+      expect(screen.queryAllByText(/could not tell Grotti so/)).toHaveLength(notes)
+    },
+  )
 })

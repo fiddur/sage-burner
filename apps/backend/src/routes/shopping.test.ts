@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { WithGrotti } from './grotti.testing.ts'
 
-import { pantryItem, pantryPlace } from '../db/schema.ts'
+import { grottiList, pantryItem, pantryPlace } from '../db/schema.ts'
 import { buildWithGrotti, START } from './grotti.testing.ts'
 
 const CELLAR = '3b1f7c1a-52a0-4f6d-9a53-0a4c5f0d7e11'
@@ -47,6 +47,12 @@ const lastSent = () => {
   const body: unknown = JSON.parse(sent?.body ?? 'null')
 
   return { path: new URL(sent?.url ?? 'https://nowhere.example').pathname, body }
+}
+
+const stamp = async (list_id: string) => {
+  const [held] = await on.db.select().from(grottiList).where(eq(grottiList.id, list_id))
+
+  return { id: expect.any(String), made_at: START.toISOString(), seen: held?.seen }
 }
 
 const givenShopping = async () => {
@@ -139,7 +145,7 @@ describe('shopping', () => {
     expect((await ticking('PUT', burn, item, kim.cookie)).statusCode).toBe(204)
     expect(lastSent()).toEqual({
       path: `/api/lists/${list.id}/items/${item}/tick`,
-      body: { acting_for: { id: kim.id, name: 'Kim' } },
+      body: { acting_for: { id: kim.id, name: 'Kim' }, change: await stamp(list.id) },
     })
     on.server.goesDown(true)
     expect((await shopping(burn, kim.cookie)).list?.items[0]?.ticked?.by_name).toBe('Kim')
@@ -154,7 +160,7 @@ describe('shopping', () => {
     const nameless = await on.someone(['member'], null)
     await ticking('PUT', burn, item, nameless.cookie)
 
-    expect(lastSent().body).toEqual({ acting_for: { id: nameless.id, name: 'Somebody' } })
+    expect(lastSent().body).toMatchObject({ acting_for: { id: nameless.id, name: 'Somebody' } })
   })
 
   it('clears what is ticked', async () => {
@@ -166,24 +172,48 @@ describe('shopping', () => {
   })
 
   it('puts a thing in a room, and the pantry here knows at once', async () => {
-    const { burn, id, item, kim } = await givenShopping()
+    const { burn, id, item, kim, list } = await givenShopping()
     const place = on.fake.addPlace('Cold cellar')
     await on.db
       .insert(pantryPlace)
       .values({ id: CELLAR, order: 90, name: 'Cold cellar', grotti_place_id: place.id })
     await ticking('PUT', burn, item, kim.cookie)
 
+    const change = await stamp(list.id)
     const put = await putting(burn, kim.cookie, { item_id: item, place_id: CELLAR, amount: 3, unit: 'kg' })
     expect(put.statusCode).toBe(204)
     expect(lastSent().body).toEqual({
       items: [{ item_id: item, place_id: place.id, amount: 3, unit: 'kg' }],
       acting_for: { id: kim.id, name: 'Kim' },
+      change,
     })
     expect((await on.db.select().from(pantryItem).where(eq(pantryItem.id, id)))[0]).toMatchObject({
       stock_level: 'some',
       stock_amount: 3,
       counted_by_said: 'Kim',
     })
+  })
+
+  it('knows only what was on the list when it was read', async () => {
+    const { burn, item, kim } = await givenShopping()
+    const gone = { item_id: 'gone', place_id: null, amount: null, unit: 'kg' }
+    const before = on.server.requests.length
+
+    expect((await ticking('PUT', burn, 'gone', kim.cookie)).statusCode).toBe(404)
+    expect((await putting(burn, kim.cookie, gone)).statusCode).toBe(404)
+    expect((await clearing(burn, kim.cookie, ['gone'])).statusCode).toBe(204)
+    expect(on.server.requests).toHaveLength(before)
+
+    await clearing(burn, kim.cookie, ['gone', item])
+    expect(lastSent().body).toMatchObject({ item_ids: [item] })
+  })
+
+  it('takes a unit as long as those in Grotti', async () => {
+    const { burn, item, kim } = await givenShopping()
+    const body = { item_id: item, place_id: null, amount: 1 }
+
+    expect((await putting(burn, kim.cookie, { ...body, unit: 'x'.repeat(40) })).statusCode).toBe(204)
+    expect((await putting(burn, kim.cookie, { ...body, unit: 'x'.repeat(41) })).statusCode).toBe(400)
   })
 
   it('leaves out the amount and the room when there are none', async () => {

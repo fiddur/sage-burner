@@ -496,6 +496,10 @@ place and the waiting list. The page renders what it returns and decides nothing
 which is what lets every rule below be a test rather than a claim about a
 component.
 
+**This is the list of a burn with no list in Grotti.** Where it has one, Grotti adds up what
+the sittings need and takes away what is at home, and the page shows what it says. The
+headcount, "Buying for" and the rounding below hold for both.
+
 **The headcount is per day.** People arrive on the Friday and leave on the Sunday,
 so a Friday dinner and a Saturday dinner are not the same number of mouths.
 `headcountOn` counts the attendances that have a place (`withPlaces`, the same

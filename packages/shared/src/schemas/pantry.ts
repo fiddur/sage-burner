@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 import { grottiTroubles, pantryKinds, stockLevels } from '../enums.ts'
-import { MAX_OPTION_LABEL, MAX_PANTRY_NOTE, MAX_SPOT, MAX_UNIT } from '../limits.ts'
+import { MAX_OPTION_LABEL, MAX_PANTRY_NOTE, MAX_SPOT, MAX_UNIT, MOST_IN_GROTTI } from '../limits.ts'
 import { allergyTagSchema } from './allergy.ts'
 import { dateSchema, dateTimeSchema, idSchema, nonEmptyText } from './common.ts'
 import { supporterSchema } from './thread.ts'
@@ -122,7 +122,7 @@ export type PantryUpdate = z.infer<typeof pantryUpdateSchema>
 export const pantryStockSchema = z
   .object({
     level: z.enum(stockLevels).nullable(),
-    amount: z.number().nonnegative().nullable(),
+    amount: z.number().nonnegative().max(MOST_IN_GROTTI).nullable(),
     place_id: idSchema.nullable().optional(),
   })
   .strict()

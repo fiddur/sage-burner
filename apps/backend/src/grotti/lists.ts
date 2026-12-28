@@ -1,5 +1,6 @@
-import type { ShoppingItem, ShoppingListResponse, ShoppingReason } from '@sage-burner/shared'
+import type { Quantity, ShoppingItem, ShoppingListResponse, ShoppingReason } from '@sage-burner/shared'
 
+import { roundUp } from '@sage-burner/shared'
 import { and, asc, eq, exists, gte, inArray, isNotNull, isNull, not, or, sql } from 'drizzle-orm'
 import { createHash, randomUUID } from 'node:crypto'
 
@@ -60,7 +61,6 @@ const noteGone = async ({ db, now }: ListDeps, list_id: string) => {
     .update(grottiList)
     .set({ gone_at: now().toISOString() })
     .where(and(eq(grottiList.id, list_id), isNull(grottiList.gone_at)))
-  await db.update(pantryItem).set(forgotten).where(eq(pantryItem.need_more_list_id, list_id))
 }
 
 const letGo = async ({ db, api }: ListDeps, list_id: string): Promise<Told> => {
@@ -87,7 +87,12 @@ const sendNeeds = async (
 
     return DONE
   }
-  if (told.ok) await deps.db.update(grottiList).set({ sent_hash: hash }).where(eq(grottiList.id, id))
+  if (isCutOff(told)) return told
+
+  await deps.db
+    .update(grottiList)
+    .set(told.ok ? { sent_hash: hash, refused: false } : { refused: true })
+    .where(eq(grottiList.id, id))
 
   return told
 }
@@ -133,38 +138,37 @@ const isIt =
   ({ id, also_ids }: GrottiItem): boolean =>
     id === item_id || also_ids.includes(item_id)
 
-const isOnlyOurs = ({ parts, ticks, comments }: GrottiItem): boolean =>
-  parts.length === 1 && parts[0]?.kind === 'added' && ticks.length === 0 && comments === 0
+const hasAdded = ({ parts }: GrottiItem): boolean => parts.some(({ kind }) => kind === 'added')
+
+const isOnlyOurs = (item: GrottiItem): boolean =>
+  item.parts.length === 1 && hasAdded(item) && item.comments === 0
+
+type TakenBack = Refusal | { ok: true; was: 'cleared' | 'gone' | 'in_the_cart' | 'taken' | 'there' }
 
 const takeBack = async (
-  { db, api }: ListDeps,
+  { api }: ListDeps,
   one: Flagged,
   list_id: string,
   item_id: string,
-): Promise<Told> => {
-  const forget = () =>
-    db
-      .update(pantryItem)
-      .set(forgotten)
-      .where(and(eq(pantryItem.id, one.id), eq(pantryItem.need_more_item_id, item_id)))
-
+): Promise<TakenBack> => {
   const read = await api.list(list_id)
-  if (!read.ok && !isGone(read)) return read
+  if (!read.ok) return isGone(read) ? { ok: true, was: 'gone' } : read
 
-  const there = read.ok ? read.value.items.find(isIt(item_id)) : undefined
-  if (there !== undefined && isOnlyOurs(there)) {
-    const by = one.at === null ? NOBODY_IN_PARTICULAR : flaggedBy(one)
-    const removed = await api.removeItem(list_id, there.id, by)
-    if (!removed.ok && !isGone(removed)) return removed
-  }
+  const there = read.value.items.find(isIt(item_id))
+  if (there === undefined) return { ok: true, was: 'cleared' }
+  if (there.ticks.length > 0) return { ok: true, was: 'in_the_cart' }
+  if (!isOnlyOurs(there)) return { ok: true, was: hasAdded(there) ? 'there' : 'gone' }
 
-  await forget()
+  const by = one.at === null ? NOBODY_IN_PARTICULAR : flaggedBy(one)
+  const removed = await api.removeItem(list_id, there.id, by)
+  if (!removed.ok && !isGone(removed)) return removed
 
-  return DONE
+  return { ok: true, was: 'taken' }
 }
 
-const putOn = async (deps: ListDeps, one: Flagged, at: string, list_id: string): Promise<Told> => {
+const putOn = async (deps: ListDeps, one: Flagged & { at: string }, list_id: string): Promise<Told> => {
   const { db, api } = deps
+  const { at } = one
   const item_id = one.item_id ?? randomUUID()
   const same = and(eq(pantryItem.id, one.id), eq(pantryItem.need_more_at, at))
 
@@ -199,33 +203,61 @@ const putOn = async (deps: ListDeps, one: Flagged, at: string, list_id: string):
   return DONE
 }
 
-const settle = async (deps: ListDeps, one: Flagged, in_use: readonly string[]): Promise<Told> => {
-  const [soonest] = in_use
-  const wanted = one.at !== null && one.withdrawn_at === null
+const forget = async ({ db }: ListDeps, one: Flagged, item_id: string) => {
+  await db
+    .update(pantryItem)
+    .set(forgotten)
+    .where(and(eq(pantryItem.id, one.id), eq(pantryItem.need_more_item_id, item_id)))
+}
 
-  if (one.list_id !== null && one.item_id !== null) {
-    const well_placed = in_use.includes(one.list_id) || soonest === undefined
-    if (wanted && well_placed) return DONE
+const letGoOfFlag = async (
+  deps: ListDeps,
+  one: Flagged,
+  { list_id, item_id }: { list_id: string; item_id: string },
+): Promise<Told> => {
+  const taken = await takeBack(deps, one, list_id, item_id)
+  if (taken.ok && taken.was !== 'there' && taken.was !== 'in_the_cart') await forget(deps, one, item_id)
 
-    const told = await takeBack(deps, one, one.list_id, one.item_id)
-    if (!told.ok || !wanted) return told
-  }
+  return taken
+}
 
-  if (one.at === null) {
-    if (one.item_id !== null && soonest !== undefined) {
-      return await takeBack(deps, one, soonest, one.item_id)
-    }
+const moveFlag = async (
+  deps: ListDeps,
+  one: Flagged & { at: string },
+  { list_id, item_id }: { list_id: string; item_id: string },
+  soonest: string,
+): Promise<Told> => {
+  const taken = await takeBack(deps, one, list_id, item_id)
+  if (!taken.ok) return taken
 
+  if (taken.was === 'cleared' || taken.was === 'in_the_cart') {
     await deps.db
       .update(pantryItem)
-      .set(forgotten)
-      .where(and(eq(pantryItem.id, one.id), isNull(pantryItem.need_more_at)))
+      .set({ need_more_by: null, need_more_at: null, ...forgotten })
+      .where(and(eq(pantryItem.id, one.id), eq(pantryItem.need_more_item_id, item_id)))
 
     return DONE
   }
-  if (!wanted || soonest === undefined) return DONE
+  await forget(deps, one, item_id)
 
-  return await putOn(deps, one.list_id === null ? one : { ...one, item_id: null }, one.at, soonest)
+  return await putOn(deps, { ...one, item_id: null }, soonest)
+}
+
+const settle = async (deps: ListDeps, one: Flagged, in_use: readonly string[]): Promise<Told> => {
+  const [soonest] = in_use
+  const { at, item_id } = one
+  const list_id = one.list_id ?? soonest
+
+  if (at === null || one.withdrawn_at !== null) {
+    return item_id === null || list_id === undefined
+      ? DONE
+      : await letGoOfFlag(deps, one, { list_id, item_id })
+  }
+  if (soonest === undefined) return DONE
+  if (one.list_id === null || item_id === null) return await putOn(deps, { ...one, at }, soonest)
+  if (in_use.includes(one.list_id)) return DONE
+
+  return await moveFlag(deps, { ...one, at }, { list_id: one.list_id, item_id }, soonest)
 }
 
 export const keepLists = async (deps: ListDeps): Promise<Refusal[]> => {
@@ -259,18 +291,29 @@ export const keepLists = async (deps: ListDeps): Promise<Refusal[]> => {
   return refusals
 }
 
+export const listsWithFlags = async (db: Database): Promise<string[]> => {
+  const rows = await db
+    .selectDistinct({ id: grottiList.id })
+    .from(pantryItem)
+    .innerJoin(grottiList, eq(grottiList.id, pantryItem.need_more_list_id))
+    .where(isNull(grottiList.gone_at))
+    .orderBy(asc(grottiList.id))
+
+  return rows.map(({ id }) => id)
+}
+
 export const readList = async (deps: ListDeps, list_id: string): Promise<Told> => {
   const { db, api, now } = deps
   const read = await api.list(list_id)
   if (isGone(read)) await noteGone(deps, list_id)
   if (!read.ok) return read
 
-  const { list, items } = read.value
+  const { list, items, seen } = read.value
   const there = new Set(items.flatMap(({ id, also_ids }) => [id, ...also_ids]))
 
   db.transaction((tx) => {
     tx.update(grottiList)
-      .set({ name: list.name, items, read_at: now().toISOString(), gone_at: null })
+      .set({ name: list.name, items, seen, read_at: now().toISOString(), gone_at: null })
       .where(eq(grottiList.id, list_id))
       .run()
 
@@ -355,6 +398,8 @@ const reasonOf = ({ kind, by, label, amount, unit }: GrottiItem['parts'][number]
   by_name: kind === 'need' ? null : (by?.name ?? null),
 })
 
+const roundedUp = ({ amount, unit }: Quantity): Quantity => ({ amount: roundUp(amount, unit), unit })
+
 const asShoppingItem = (item: GrottiItem, pantry_item_id: string | null): ShoppingItem => {
   const [tick] = item.ticks
 
@@ -363,8 +408,8 @@ const asShoppingItem = (item: GrottiItem, pantry_item_id: string | null): Shoppi
     name: item.name,
     pantry_item_id,
     reasons: item.parts.map(reasonOf),
-    needed: item.total,
-    to_buy: item.to_buy,
+    needed: item.total.map(roundedUp),
+    to_buy: item.to_buy.map(roundedUp),
     bought: item.bought.map(({ by, amount, unit }) => ({ amount, unit, by_name: by.name })),
     enough: item.enough,
     kept: item.kept,

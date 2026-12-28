@@ -205,12 +205,37 @@ describe('where a thing is and how much', () => {
     expect(kitchen.placesOf(id)).toEqual([])
   })
 
-  it('ignores “out” without a spot in a room it is not listed in', () => {
+  it('does not list a room for “out” without a spot, unless it was there before', () => {
+    const { id, counts, stock_level } = counted(
+      { place_id: 'place-cellar', level: 'out' },
+      { place_id: 'place-kitchen', level: 'plenty' },
+    )
+
+    expect(counts).toMatchObject([{ level: 'plenty' }])
+    expect(stock_level).toBe('plenty')
+    expect(kitchen.placesOf(id).map(({ name }) => name)).toEqual(['Kitchen'])
+  })
+
+  it('is out when that is all there is to say, without a room', () => {
     const { id, counts, stock_level } = counted({ place_id: 'place-cellar', level: 'out' })
 
-    expect(counts).toEqual([])
-    expect(stock_level).toBeNull()
+    expect(counts).toMatchObject([{ place_id: null, level: 'out' }])
+    expect(stock_level).toBe('out')
     expect(kitchen.placesOf(id)).toEqual([])
+  })
+
+  it('says who did something last, and when, also when it was put in or used up', () => {
+    const put = { by: { name: 'Robin' }, at: '2026-09-12T10:00:00.000Z' }
+    const { counts, counted_by_said, counted_at } = counted(
+      { place_id: 'place-cellar', amounts: [{ amount: 3, unit: 'kg' }], added: [put] },
+      { place_id: 'place-kitchen', level: 'out', spot: 'R2', used_up: { ...put, by: { name: 'Elin' } } },
+    )
+
+    expect(counts).toMatchObject([
+      { by_name: 'Robin', at: put.at },
+      { by_name: 'Elin', at: put.at },
+    ])
+    expect([counted_by_said, counted_at]).toEqual(['Elin', put.at])
   })
 
   it('keeps “out” with a spot, and in a room it is listed in', () => {

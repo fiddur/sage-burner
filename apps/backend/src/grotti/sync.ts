@@ -15,13 +15,17 @@ export interface GrottiWork {
   at: GrottiAtWork
 }
 
-type Synced = Refusal | { ok: true }
+type Synced = Refusal | { ok: true; has_to_move_again?: boolean }
 
 const settingOf = (household_id: string) =>
   and(eq(grottiSetting.id, INSTALLATION_ID), eq(grottiSetting.household_id, household_id))
 
-export const seenIn = (tx: Transaction, { household_id }: GrottiAtWork): number | undefined =>
-  tx.select({ seen: grottiSetting.seen }).from(grottiSetting).where(settingOf(household_id)).get()?.seen
+export const highestSeenIn = (tx: Transaction, { household_id }: GrottiAtWork): number | undefined =>
+  tx
+    .select({ highest_seen: grottiSetting.highest_seen })
+    .from(grottiSetting)
+    .where(settingOf(household_id))
+    .get()?.highest_seen
 
 export const saveSetting = (
   tx: Transaction,
@@ -43,18 +47,24 @@ const readEverything = async ({ db, now, at }: GrottiWork): Promise<Synced> => {
     return pantry
   }
 
-  db.transaction((tx) => {
-    const before = seenIn(tx, at)
-    if (before === undefined) return
+  return db.transaction((tx): Synced => {
+    const highest_seen = highestSeenIn(tx, at)
+    if (highest_seen === undefined) return { ok: true }
 
-    const wasRestoredFromBackup = pantry.value.seen < before
-    if (wasRestoredFromBackup) tx.update(pantryItem).set({ grotti_seq: 0 }).run()
+    const { seen } = pantry.value
+    const wasRestoredFromBackup = seen < highest_seen
+    if (wasRestoredFromBackup) {
+      tx.update(pantryItem).set({ grotti_seq: 0 }).run()
+      saveSetting(tx, at, { seen: 0, highest_seen: 0, moved_at: null })
+
+      return { ok: true, has_to_move_again: true }
+    }
 
     applyPantryIn(tx, pantry.value, now)
-    saveSetting(tx, at, { seen: pantry.value.seen, read_at: now().toISOString() })
-  })
+    saveSetting(tx, at, { seen, highest_seen: seen, read_at: now().toISOString() })
 
-  return { ok: true }
+    return { ok: true }
+  })
 }
 
 const HOUSEHOLD_CHANGES: readonly string[] = ['household', 'household_added', 'household_gone']
@@ -77,10 +87,10 @@ const readChanges = async (work: GrottiWork, after: number): Promise<Synced> => 
   )
 
   db.transaction((tx) => {
-    if (seenIn(tx, at) === undefined) return
+    if (highestSeenIn(tx, at) === undefined) return
 
     applyThingsIn(tx, things, now)
-    saveSetting(tx, at, { seen, read_at: now().toISOString() })
+    saveSetting(tx, at, { seen, highest_seen: seen, read_at: now().toISOString() })
   })
 
   return more ? await readChanges(work, seen) : { ok: true }

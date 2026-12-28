@@ -5,6 +5,7 @@ import {
   API_CACHE,
   ASSET_LIMIT,
   cacheFor,
+  isOutdated,
   OFFLINE_PAGE,
   planFor,
   SHELL_CACHE,
@@ -54,8 +55,13 @@ self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting())
 })
 
+const dropOutdated = async () => {
+  const outdated = (await self.caches.keys()).filter(isOutdated)
+  await Promise.all(outdated.map((name) => self.caches.delete(name)))
+}
+
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim())
+  event.waitUntil(dropOutdated().then(() => self.clients.claim()))
 })
 
 const put = async (cacheName: string, key: Request | string, response: Response) => {

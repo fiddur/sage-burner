@@ -11,12 +11,11 @@ import type { GrottiWork } from './sync.ts'
 
 import { pantryItem, pantryItemPlace, pantryPlace } from '../db/schema.ts'
 import { bringStock, bringThings, itemsToBring, thingsIn } from './bringing.ts'
-import { applyThings, applyThingsIn, itemsOf, linkItem, takeOutOfPlace } from './copy.ts'
-import { totalsOf } from './counts.ts'
+import { applyThings, applyThingsIn, itemsOf, linkItem, saysItIsNotThere, takeOutOfPlace } from './copy.ts'
+import { heldCount, totalsOf } from './counts.ts'
 
 export interface PantryWriting extends GrottiWork {
   by: ActingFor
-  refresh: () => Promise<void>
 }
 
 type Done = Refusal | { ok: true }
@@ -169,26 +168,31 @@ const countAgain = (
   return amount === undefined ? undefined : { level, amount, unit }
 }
 
-const putFresh = async (
+export const putSpotInGrotti = async (
   writing: PantryWriting,
   item_id: string,
   { place_id, spot }: PantryPlacement,
 ): Promise<Written> => {
-  const { db, at, by } = writing
+  const { db, now, at, by } = writing
   const found = await linked(writing, item_id)
   if (!found.ok) return found
 
   const { item, thing_id } = found
-  const isThere = item.placings.some((one) => one.place_id === place_id && one.spot === spot)
-  if (isThere) return { ok: true, item_id: item.id }
-
   const grotti_place_id = grottiPlaceOf(db, place_id)
   if (grotti_place_id === undefined) return NOT_FOUND
 
-  const count = countAgain(
-    item.counts.find((one) => one.place_id === place_id),
-    item.unit,
+  const thing = await at.api.thing(thing_id)
+  if (!thing.ok) return thing
+  applyThings(db, [thing.value], now)
+  if (thing.value.removed) return NOT_FOUND
+
+  const isListed = item.placings.some((one) => one.place_id === place_id)
+  const row = thing.value.stock.find(
+    (one) => one.place_id === grotti_place_id && (isListed || !saysItIsNotThere(one)),
   )
+  if (row?.spot === spot) return { ok: true, item_id: item.id }
+
+  const count = countAgain(row === undefined ? undefined : heldCount(row, place_id), item.unit)
   if (count === undefined) return CANNOT_BE_SAID
 
   const done = await taken(
@@ -197,16 +201,6 @@ const putFresh = async (
   )
 
   return done.ok ? { ok: true, item_id: item.id } : done
-}
-
-export const putSpotInGrotti = async (
-  writing: PantryWriting,
-  item_id: string,
-  placement: PantryPlacement,
-): Promise<Written> => {
-  await writing.refresh()
-
-  return await putFresh(writing, item_id, placement)
 }
 
 export const removeSpotInGrotti = async (
@@ -242,7 +236,7 @@ export const putInPlaces = async (
   let written: Written = { ok: true, item_id }
 
   for (const placement of placements) {
-    written = await putFresh(writing, item_id, placement)
+    written = await putSpotInGrotti(writing, item_id, placement)
     if (!written.ok) return written
   }
 
@@ -308,7 +302,6 @@ export const updateInGrotti = async (
   const { places } = wanted
   if (places === undefined) return { ok: true, item_id: item.id }
 
-  await writing.refresh()
   const placings = itemNow(writing.db, item.id)?.placings ?? []
   for (const { place_id } of placings.filter(
     (one) => !places.some((kept) => kept.place_id === one.place_id),

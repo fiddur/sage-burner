@@ -4,10 +4,10 @@ import type { DbHandle } from '../db/index.ts'
 import type { MovePantry, PantryCopy, SyncPantry } from './service.ts'
 
 import { createDb, runMigrations } from '../db/index.ts'
-import { grottiSetting } from '../db/schema.ts'
+import { grottiSetting, pantryItem } from '../db/schema.ts'
 import { givens } from './burn.testing.ts'
 import { createFakeGrottiHttp } from './http.testing.ts'
-import { createGrotti, LIST_WAIT_MS, REFRESH_WAIT_MS, SOON_MS } from './service.ts'
+import { createGrotti, LIST_WAIT_MS, REFRESH_WAIT_MS, SOON_MS, TROUBLED_WAIT_MS } from './service.ts'
 import { grottiSettingFor } from './setting.ts'
 
 const NOW = new Date('2026-09-18T12:00:00.000Z')
@@ -168,6 +168,72 @@ describe('one thing at a time', () => {
   })
 })
 
+describe('every minute', () => {
+  it('reads the lists that something was added to, so that nobody has to open them', async () => {
+    const { grotti } = await build()
+    const list = await givenList()
+    server.fake.addList('Unread')
+    await givens(handle.db).thing('Candles', {
+      need_more_at: NOW.toISOString(),
+      need_more_list_id: list.id,
+      need_more_item_id: 'cleared',
+    })
+    await grotti.tick()
+
+    expect((await handle.db.select().from(pantryItem)).find(({ name }) => name === 'Candles')).toMatchObject({
+      need_more_at: null,
+      need_more_item_id: null,
+    })
+  })
+
+  it('moves the pantry again when Grotti was put back to an older copy', async () => {
+    const move = vi.fn<MovePantry>(moved)
+    const { grotti } = await build({
+      move,
+      sync: async () => {
+        await handle.db.update(grottiSetting).set({ moved_at: null })
+
+        return { ok: true, has_to_move_again: true }
+      },
+    })
+    await grotti.tick()
+
+    await vi.waitFor(() => expect(move).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(grotti.moving().running).toBe(false))
+    expect(await grotti.link.working()).toBeDefined()
+  })
+})
+
+describe('when Grotti was unreachable already', () => {
+  it('waits only a moment, for the pantry and for a list', async () => {
+    const slow = held()
+    const { grotti } = await build(
+      {
+        sync: async () => {
+          await slow.promise
+
+          return { ok: true }
+        },
+      },
+      { trouble: 'unreachable' },
+    )
+    vi.useFakeTimers()
+    let done = 0
+    const counting = (work: Promise<void>) => work.then(() => (done += 1))
+    const refreshed = counting(grotti.link.refresh())
+    await vi.advanceTimersByTimeAsync(0)
+    const waiting = [refreshed, counting(grotti.keepAndRead('list-1')), counting(grotti.read('list-1'))]
+    await vi.advanceTimersByTimeAsync(0)
+    await vi.advanceTimersByTimeAsync(TROUBLED_WAIT_MS - 1)
+    expect(done).toBe(0)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(done).toBe(3)
+
+    slow.settle()
+    await Promise.all(waiting)
+  })
+})
+
 describe('sending needs soon', () => {
   it('waits until it has been quiet for a while', async () => {
     const { grotti } = await build()
@@ -254,6 +320,28 @@ describe('moving the pantry', () => {
 
     await grotti.close()
     expect(move).toHaveBeenCalledTimes(1)
+  })
+
+  it('starts anew when Grotti is connected again meanwhile', async () => {
+    const slow = held()
+    const move = vi.fn<MovePantry>(moved).mockImplementationOnce(async () => {
+      await slow.promise
+
+      return { ok: false, problem: 'Grotti was connected again.' }
+    })
+    const { grotti } = await build({ move }, NOT_MOVED)
+    await grotti.startMove()
+    await vi.waitFor(() => expect(move).toHaveBeenCalledTimes(1))
+    await handle.db.update(grottiSetting).set({ client_id: 'app_9', household_id: 'other' })
+    expect(await grotti.startMove()).toBe(true)
+
+    slow.settle()
+    await vi.waitFor(() => expect(grotti.moving().running).toBe(false))
+    expect(move.mock.calls.map(([{ at }]) => at.household_id)).toEqual(['house', 'other'])
+    expect(await grottiSettingFor(handle.db)).toMatchObject({
+      move_problem: null,
+      moved_at: NOW.toISOString(),
+    })
   })
 
   it('keeps what went wrong, and can be started again', async () => {

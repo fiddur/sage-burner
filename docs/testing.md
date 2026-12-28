@@ -449,8 +449,8 @@ further down that name **From the pantry**, **Special for a meal** or **Bought**
 list chosen, and the import is for a pantry that Grotti does not keep: with Grotti connected it is
 refused and says so.
 
-- [ ] Before connecting: no Pantry and no Shopping list in ☰, no hearts and no **Shopping list** link
-      on Meals. `/pantry` says it comes from Grotti, with a link to connect it for an admin only.
+- [ ] Before connecting: no Pantry and no Shopping list in ☰, and no **Shopping list** link on
+      Meals. `/pantry` says it comes from Grotti, with a link to connect it for an admin only.
 - [ ] Count some things through `PUT /api/pantry/:id/stock` first. Then ⚙️ → **Grotti** as an admin:
       type its address, press **Connect**, allow it in Grotti. The move runs by itself; afterwards
       Grotti has every room and thing, the counts have the names of who made them, and the
@@ -469,7 +469,10 @@ refused and says so.
       counting says that Grotti cannot be reached. Start it again, and what was changed on a sitting
       meanwhile gets there.
 - [ ] **Disconnect Grotti**: the pages are hidden and `GET /api/pantry` still has everything. Connect the
-      same household again and choose the same list: nothing on it is doubled.
+      same household again and choose the same list: nothing on it is doubled, and no amount in the
+      pantry has changed, also for something that was put away in Grotti.
+- [ ] Stop Grotti, put back a copy of its data folder from before the move and start it again. Within a
+      minute the pantry has moved again, with every room, spot and count.
 
 - [ ] ☰ → Pantry as a member: the seeded list is there, ordered by name, with where each
       thing lives beside it — the room and the box, rooms apart by a middot — and no buttons on

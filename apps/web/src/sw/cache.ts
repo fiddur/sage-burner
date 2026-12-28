@@ -2,7 +2,12 @@ import { apiRoutes } from '@sage-burner/shared'
 
 export const SHELL_CACHE = 'sage-burner-shell-v1'
 
-export const API_CACHE = 'sage-burner-api-v1'
+const API_CACHES = 'sage-burner-api-'
+
+export const API_CACHE = `${API_CACHES}v2`
+
+export const isOutdated = (cacheName: string): boolean =>
+  cacheName.startsWith(API_CACHES) && cacheName !== API_CACHE
 
 export const SHELL_KEY = '/index.html'
 

@@ -114,6 +114,14 @@ const Grotti = ({
   const connecting = useAction()
   const busy = changing.busy || connecting.busy
   const { connection } = grotti
+  const [stillOpen, setStillOpen] = useState<string | undefined>(undefined)
+
+  const disconnect = (address: string) => {
+    changing.run(async () => {
+      const { has_ended } = await api.disconnectGrotti()
+      setStillOpen(has_ended ? undefined : address)
+    }, 'Could not disconnect Grotti.')
+  }
 
   const connect = (address: string) => {
     connecting.run(async () => {
@@ -126,6 +134,13 @@ const Grotti = ({
     <>
       <Outcome outcome={outcome} connected={connection !== null} />
       <ErrorText message={connecting.error ?? changing.error} />
+
+      {connection === null && stillOpen !== undefined && (
+        <p class="grotti-trouble" role="status">
+          Sage Burner has forgotten the connection, but could not tell Grotti so. End it there too, under the
+          connected apps of whoever connected it: <a href={stillOpen}>open Grotti</a>.
+        </p>
+      )}
 
       {connection === null ? (
         <Connect busy={busy} onConnect={connect} />
@@ -145,7 +160,7 @@ const Grotti = ({
           onList={(eventId, wanted) =>
             changing.run(() => api.setBurnShoppingList(eventId, wanted), 'Could not choose that list.')
           }
-          onDisconnect={() => changing.run(() => api.disconnectGrotti(), 'Could not disconnect Grotti.')}
+          onDisconnect={() => disconnect(connection.address)}
         />
       )}
     </>
@@ -199,7 +214,8 @@ const Connect = ({ busy, onConnect }: { busy: boolean; onConnect: (address: stri
       <p class="form-note">
         Nobody here needs an account in Grotti, apart from you who connect it. What is sent there is what the
         pantry holds and how much, the meals with what they need, how many want a thing, and the name of
-        whoever counts or shops. Who wants what, who is coming and what somebody is allergic to stays here.
+        whoever counts or shops with an id for their account. Who wants what, who is coming and what somebody
+        is allergic to stays here.
       </p>
 
       <form
@@ -519,6 +535,9 @@ const ListOf = ({
 
       {burn.list?.gone === true && (
         <ErrorText message="The list has been deleted in Grotti, or is no longer shared with Sage Burner. Choose another." />
+      )}
+      {burn.list?.refused === true && !burn.list.gone && (
+        <ErrorText message="Grotti does not take what this burn needs, so the list is not kept up to date. The log of Sage Burner says why." />
       )}
     </div>
   )

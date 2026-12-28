@@ -3,21 +3,31 @@ import type { PantryCount, PantryItem } from '@sage-burner/shared'
 import { quantitiesSaid, summedIn } from '@sage-burner/shared'
 
 import type { HeldCount } from '../db/schema.ts'
-import type { GrottiStock } from './answers.ts'
+import type { GrottiDone, GrottiStock } from './answers.ts'
 
-export const heldCount = (
-  { level, amounts, counted_by, counted_at }: GrottiStock,
-  place_id: string | null,
-): HeldCount =>
-  level === 'not_counted'
-    ? { place_id, level: null, amounts: [], by_name: null, at: null }
-    : {
-        place_id,
-        level,
-        amounts: level === 'some' ? amounts : [],
-        by_name: counted_by?.name ?? null,
-        at: counted_at,
-      }
+export const lastDone = ({ counted_by, counted_at, added, used_up }: GrottiStock): GrottiDone | undefined =>
+  [
+    ...(counted_by === null || counted_at === null ? [] : [{ by: counted_by, at: counted_at }]),
+    ...added,
+    ...(used_up === null ? [] : [used_up]),
+  ]
+    .toSorted((one, other) => Date.parse(one.at) - Date.parse(other.at))
+    .at(-1)
+
+export const heldCount = (stock: GrottiStock, place_id: string | null): HeldCount => {
+  const { level, amounts } = stock
+  if (level === 'not_counted') return { place_id, level: null, amounts: [], by_name: null, at: null }
+
+  const last = lastDone(stock)
+
+  return {
+    place_id,
+    level,
+    amounts: level === 'some' ? amounts : [],
+    by_name: last?.by.name ?? null,
+    at: last?.at ?? null,
+  }
+}
 
 export type Totals = Pick<PantryItem, 'counted_at' | 'stock_amount' | 'stock_level'> & {
   counted_by: null

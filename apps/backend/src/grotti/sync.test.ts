@@ -124,20 +124,25 @@ describe('reading what has changed in Grotti', () => {
     expect(askedFor()).toEqual(['/api/changes?after=1', PANTRY])
   })
 
-  it('believes Grotti also when it has been put back to an older copy', async () => {
-    kitchen.connect({ moved_at: NOW, seen: 500 })
-    const rice = kitchen.item('Rice', { grotti_thing_id: 'thing-1', grotti_seq: 490 })
-    fake.addThing('Rice as it was')
-    fake.startsOver()
+  it.each([
+    ['while it is connected', 500],
+    ['before it was connected again', 0],
+  ])('removes nothing when Grotti was put back to an older copy %s, and moves again', async (_when, seen) => {
+    kitchen.connect({ moved_at: NOW, seen, highest_seen: 500 })
+    const cellar = kitchen.room('Cellar', { grotti_place_id: 'place-gone' })
+    const rice = kitchen.item('Rice', { grotti_thing_id: 'thing-gone', grotti_seq: 490 })
+    kitchen.put(rice.id, cellar.id, 'R2')
 
-    await sync(async (asking) =>
+    const told = await sync(async (asking) =>
       asking.path === PANTRY
         ? await fake.ask(asking)
         : { ok: true, value: { changes: [], seen: 2, more: false, start_over: true } },
     )
 
-    expect(kitchen.itemNow(rice.id)).toMatchObject({ name: 'Rice as it was', grotti_seq: 1 })
-    expect(kitchen.setting().seen).toBe(2)
+    expect(told).toEqual({ ok: true, has_to_move_again: true })
+    expect(kitchen.itemNow(rice.id)).toMatchObject({ withdrawn_at: null, grotti_seq: 0 })
+    expect(kitchen.placesOf(rice.id)).toEqual([{ name: 'Cellar', spot: 'R2' }])
+    expect(kitchen.setting()).toMatchObject({ seen: 0, highest_seen: 0, moved_at: null })
   })
 })
 

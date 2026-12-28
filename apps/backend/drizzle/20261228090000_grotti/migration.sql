@@ -26,6 +26,7 @@ CREATE TABLE `grotti_setting` (
 	`connected_by` text,
 	`connected_at` text NOT NULL,
 	`seen` integer DEFAULT 0 NOT NULL,
+	`highest_seen` integer DEFAULT 0 NOT NULL,
 	`moved_at` text,
 	`move_problem` text,
 	`read_at` text,
@@ -54,7 +55,9 @@ CREATE TABLE `grotti_list` (
 	`name` text NOT NULL,
 	`items` text DEFAULT '[]' NOT NULL,
 	`read_at` text,
+	`seen` integer DEFAULT 0 NOT NULL,
 	`sent_hash` text,
+	`refused` integer DEFAULT 0 NOT NULL,
 	`gone_at` text
 );
 --> statement-breakpoint

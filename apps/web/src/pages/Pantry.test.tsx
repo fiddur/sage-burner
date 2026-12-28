@@ -324,14 +324,27 @@ describe('the pantry page', () => {
         kind: 'breakfast',
         name: 'Oats',
         unit: 'kg',
-        note: '',
         allergy_item_ids: [],
-        places: [
-          { place_id: 'pl-2', spot: 'bucket' },
-          { place_id: 'pl-3', spot: 'I' },
-        ],
       }),
     )
+  })
+
+  it('writes only the rooms that were changed, on the thing that the answer names', async () => {
+    const updatePantryItem = vi.fn(() => Promise.resolve({ item: thing({ id: 'p-merged' }) }))
+    const putPantrySpot = vi.fn(() => Promise.resolve({ item: thing() }))
+    const removePantrySpot = vi.fn(() => Promise.resolve(undefined))
+    renderPage(stub({ updatePantryItem, putPantrySpot, removePantrySpot }), ADMIN)
+    await counting()
+
+    fireEvent.click(screen.getByLabelText('Edit Oatmeal'))
+    fireEvent.input(screen.getByLabelText('Which box in the Hallway, for Oatmeal'), {
+      target: { value: 'R9' },
+    })
+    fireEvent.click(screen.getByLabelText('In the Cellar, for Oatmeal'))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(removePantrySpot.mock.calls).toEqual([['p-merged', 'pl-3']]))
+    expect(putPantrySpot.mock.calls).toEqual([['p-merged', 'pl-2', { spot: 'R9' }]])
   })
 
   it('shows what a thing contains beside its name, so the cook sees it while browsing', async () => {
@@ -800,23 +813,20 @@ describe('taking inventory one room at a time', () => {
 
   it('takes a thing out of a room by unticking it in the pen', async () => {
     const updatePantryItem = vi.fn<PantryApi['updatePantryItem']>(() => Promise.resolve({ item: thing() }))
-    renderPage(stub({ updatePantryItem }), ADMIN)
+    const removePantrySpot = vi.fn<PantryApi['removePantrySpot']>(() => Promise.resolve(undefined))
+    renderPage(stub({ updatePantryItem, removePantrySpot }), ADMIN)
     await counting()
 
     fireEvent.click(screen.getByLabelText('Edit Oatmeal'))
     fireEvent.click(screen.getByLabelText('In the Cellar, for Oatmeal'))
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
-    await waitFor(() =>
-      expect(updatePantryItem).toHaveBeenCalledWith('p-1', {
-        kind: 'breakfast',
-        name: 'Oatmeal',
-        unit: 'kg',
-        note: '',
-        allergy_item_ids: [],
-        places: [{ place_id: 'pl-2', spot: 'bucket' }],
-      }),
-    )
+    await waitFor(() => expect(removePantrySpot.mock.calls).toEqual([['p-1', 'pl-3']]))
+    expect(updatePantryItem).toHaveBeenCalledWith('p-1', {
+      kind: 'breakfast',
+      unit: 'kg',
+      allergy_item_ids: [],
+    })
   })
 
   it('leaves the ordinary list alone where no room is chosen', async () => {

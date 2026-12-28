@@ -292,6 +292,30 @@ describe('counting', () => {
     expect(itemIn(answer)).toMatchObject({ stock_level: 'out', counts: [], counted_by: kim.id })
     expect(kitchen.itemNow(rice.id).counted_by_said).toBeNull()
   })
+
+  it('without Grotti changes only the room that was said, when an earlier one left counts', async () => {
+    const [cellar, hallway] = [roomNamed('Cellar'), roomNamed('Hallway')]
+    const count = {
+      level: 'some' as const,
+      amounts: [{ amount: 2, unit: 'kg' }],
+      by_name: 'Robin',
+      at: '2026-01-01T00:00:00.000Z',
+    }
+    const rice = kitchen.item('Rice', {
+      counts: [cellar, hallway].map(({ id }) => ({ ...count, place_id: id })),
+      stock_level: 'some',
+      stock_amount: 4,
+    })
+
+    const body = { level: 'some', amount: 5, place_id: hallway.id }
+    const answer = await send('PUT', `/api/pantry/${rice.id}/stock`, body)
+
+    expect(itemIn(answer)).toMatchObject({ stock_amount: 7, counted_by_name: 'Kim', counted_at: NOW })
+    expect(itemIn(answer).counts).toMatchObject([
+      { place_id: cellar.id, amount: 2, by_name: 'Robin' },
+      { place_id: hallway.id, amount: 5, by_name: 'Kim' },
+    ])
+  })
 })
 
 describe('where a thing is', () => {
@@ -313,6 +337,16 @@ describe('where a thing is', () => {
     expect(written()).toMatchObject([
       { body: { level: 'some', amount: 2, unit: 'pkt', spot: 'R3', acting_for: BY() } },
     ])
+  })
+
+  it('writes no spot when it cannot first read what is there now', async () => {
+    const { rice, cellar } = await inCellar()
+    fake.isSilentOn('GET', /things/u)
+
+    const answer = await send('PUT', `/api/pantry/${rice.id}/places/${cellar.id}`, { spot: 'R3' })
+
+    expect(answer.statusCode).toBe(503)
+    expect(written()).toEqual([])
   })
 
   it('puts it in a new room, where nobody has counted', async () => {
@@ -369,7 +403,7 @@ describe('where a thing is', () => {
     fake.startsOver()
     await send('GET', '/api/pantry')
     expect(kitchen.placesOf(rice.id)).toEqual([])
-    expect(kitchen.itemNow(rice.id)).toMatchObject({ counts: [], stock_level: null, withdrawn_at: null })
+    expect(kitchen.itemNow(rice.id)).toMatchObject({ stock_level: 'out', withdrawn_at: null })
   })
 
   it('takes a merged one out of a room that only the other one was in', async () => {

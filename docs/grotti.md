@@ -34,8 +34,8 @@ admin back to the address this app believes it has.
 ## Without it, the pantry is hidden
 
 Until Grotti is connected and the pantry has moved, the Pantry and Shopping list pages, the
-links to them, the hearts on the Meals page and Pantry places are hidden. **Nothing is
-deleted.** What the house had counted before is in the database, is still what ingredients
+links to them and Pantry places are hidden. The Meals page keeps the hearts and the
+ingredients of a sitting, since they are kept here either way. **Nothing is deleted.** What the house had counted before is in the database, is still what ingredients
 point at, and is what the move sends. Every route goes on working on it.
 
 One flag decides, `shows_pantry` on `GET /api/installation`, from `showsPantry` in
@@ -46,17 +46,26 @@ shows.
 ## Moving
 
 The move sends rooms, things, notes, spots and counts, and links each row here with the
-thing it became. It adds; it never removes or replaces.
+thing it became. It adds what Grotti lacks and never removes anything there. The one thing it
+replaces is a count that is older than the one here.
 
-- A thing or a room with the same name in Grotti becomes the same one. Where both had a
-  note, Grotti's is kept.
-- A count keeps who made it and when, so a newer one in Grotti wins. A count that was made
-  for a thing in several rooms goes to the first of them, since Grotti counts each room.
+- A thing or a room with the same name in Grotti becomes the same one, also when the name is
+  one of a thing's other names there. Where both had a note or a spot, Grotti's is kept.
+- A count keeps who made it and when. It is only sent where it is newer than everything
+  Grotti knows about that thing in that room: a count, something put in, something used up. So
+  connecting again never adds an amount to itself. A count that was made for a thing in several
+  rooms goes to the first of them, since Grotti counts each room.
+- Several amounts that make no single one, such as 2 packets and 500 g, cannot be sent as a
+  count. Where Grotti has nothing for that room it is told that there is some.
 - Ids are ours, so a move that was cut off can be started again and ends the same.
 - Ingredients, hearts and allergy tags point at rows here and are not touched.
 - A thing that came from Grotti is marked **New from Grotti** until an admin has said its
   kind, its unit and what it contains. An allergy warning cannot be given for a thing nobody
   has tagged, and the page must not look as if it had been.
+- **If Grotti is put back to an older copy**, its change number is lower than the highest one
+  seen here. Then nothing here is removed, and the pantry moves again by itself, which hides
+  the pages for as long as that takes. What was removed in Grotti after that copy was made
+  comes back.
 
 ## A copy is kept here
 
@@ -69,17 +78,25 @@ and every minute, through Grotti's `get_changes`.
 
 **A write goes to Grotti first**, and the copy only takes what Grotti answers. While it
 cannot be reached a count or a tick is refused and says so, rather than being kept here and
-lost later. A page waits a few seconds for it at most, then shows the copy and says from when
-it is.
+lost later. When no answer comes, the page says that it may not have been saved. A page waits a
+few seconds for Grotti at most, and half a second when it was out of reach already, then shows
+the copy and says from when it is.
+
+A tick is sent with the change number of the copy it was made on, so Grotti knows what that
+person had seen.
 
 Rooms are added, renamed and ordered in Grotti, since a room may hold things that have
 nothing to do with a burn. Writing where a thing lives, and taking it out of a room, works
 here as before.
 
 - **Writing a spot also confirms the count** of the thing in that room, in the name of
-  whoever wrote it. Grotti takes a spot only together with a count.
+  whoever wrote it. Grotti takes a spot only together with a count, so the count is read right
+  before, and nothing is written when it cannot be.
 - **✕ on a thing in a room** says it is out there. Grotti has no way to say that a thing no
-  longer belongs in a room.
+  longer belongs in a room. A thing that is out everywhere and has no spot is shown as out,
+  without a room.
+- **Saving the form of a thing** sends the name, the note and the rooms only where they were
+  changed, so that it does not undo what somebody else has done meanwhile.
 
 ## What a burn needs
 
@@ -96,23 +113,35 @@ sent again.
   at the burn sees the same number.
 - **Need more** becomes an item on the list of the burn that ends first, as something added
   by hand. What is at home does not hide it, because somebody looked at the shelf and asked
-  anyway. Taking it off or buying it in Grotti clears it here.
-- What was ticked off here before a list was chosen is not asked for. The page names it.
+  anyway. Taking it off or buying it in Grotti clears it here, within a minute. When the burn
+  ends first, it moves to the next one, unless it is in the cart. Taking the flag away here
+  takes the item off, but while a sitting needs the same thing Grotti has no way to take away
+  only that part, so it says "added by" until the sitting no longer needs it.
+- What was ticked off here before the burn had a list is not asked for. The page names it. An
+  ingredient that is added after that is asked for.
+- **Another list for a burn** starts afresh: Grotti remembers what was bought per list, so what
+  was bought on the old one is asked for again.
+- Amounts are sent as they are. The pages here round them up as [food.md](./food.md) says, so
+  Grotti can say 1.23 kg where the page says 1.3 kg.
+- Where two burns share a list, what is wanted is said with the name of the burn.
+- When Grotti refuses the set, ⚙️ → Grotti says so beside the burn, and the log has the code.
 
 ## What leaves this app
 
-Things, rooms and counts; the day, the name and the food of a sitting and what it takes; how
-many want a thing; and the name of whoever counts, ticks, asks for more or puts something
-away. **Never** who hearted what, who is coming, who cooks, or what anybody cannot eat.
+Things, their notes, rooms and spots, and counts; the day, the name and the food of a sitting
+and what it takes; the name of a burn where two share a list; how many want a thing; and the
+name of whoever counts, ticks, asks for more or puts something away, with the id of their
+account here, which is how Grotti tells two people of the same name apart. **Never** who hearted what, who is coming, who cooks, or what anybody cannot eat.
 
 ## When it stops
 
-If the connection is ended in Grotti, or whoever made it leaves the household, the pages say
-so and keep showing the copy. An admin connects again under ⚙️ → Grotti, and the lists stay
+If the connection is ended in Grotti, a right it needs is taken away, or whoever made it
+leaves the household, the pages say so and keep showing the copy. An admin connects again under ⚙️ → Grotti, and the lists stay
 chosen where it is the same household.
 
 **Disconnect Grotti** hides the pages and keeps the copy, with the counts as they were last
-read. The list and what was on it stay in Grotti.
+read. The list and what was on it stay in Grotti. When Grotti cannot be told, the page says so,
+and the connection has to be ended there too.
 
 ## In the code
 
@@ -120,5 +149,7 @@ read. The list and what was on it stay in Grotti.
 seconds and 20 MB at most, and is injected at `createApp`. The tokens are in `grotti_setting`
 and never leave the process: no answer and no log line carries them, and the address Grotti
 sends the admin back to is logged without its query. The refresh token changes each time it
-is used, so renewals wait for each other. Everything that talks to Grotti goes through one
-queue, so that a move, a reading and a sending never cross.
+is used, so renewals wait for each other. The move, reading the pantry and the lists, and
+sending what is needed go through one queue, so that they never cross. What a member does, such
+as a count or a tick, is sent at once beside it, and Grotti's change numbers keep an older
+reading from undoing it here.

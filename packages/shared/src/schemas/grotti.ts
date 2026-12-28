@@ -1,7 +1,13 @@
 import { z } from 'zod'
 
 import { grottiStates, grottiTroubles, shoppingReasonKinds } from '../enums.ts'
-import { MAX_GROTTI_ADDRESS, MAX_OPTION_LABEL, MAX_UNIT, MOST_BUYING_FOR } from '../limits.ts'
+import {
+  MAX_GROTTI_ADDRESS,
+  MAX_GROTTI_UNIT,
+  MAX_OPTION_LABEL,
+  MOST_BUYING_FOR,
+  MOST_IN_GROTTI,
+} from '../limits.ts'
 import { dateTimeSchema, idSchema, nonEmptyText } from './common.ts'
 import { grottiSourceSchema } from './pantry.ts'
 
@@ -48,7 +54,7 @@ export type GrottiConnection = z.infer<typeof grottiConnectionSchema>
 export const grottiBurnSchema = z.object({
   event_id: idSchema,
   name: z.string(),
-  list: namedSchema.extend({ gone: z.boolean() }).nullable(),
+  list: namedSchema.extend({ gone: z.boolean(), refused: z.boolean() }).nullable(),
 })
 export type GrottiBurn = z.infer<typeof grottiBurnSchema>
 
@@ -58,6 +64,9 @@ export const grottiResponseSchema = z.object({
   burns: z.array(grottiBurnSchema),
 })
 export type GrottiResponse = z.infer<typeof grottiResponseSchema>
+
+export const grottiDisconnectResponseSchema = z.object({ has_ended: z.boolean() })
+export type GrottiDisconnectResponse = z.infer<typeof grottiDisconnectResponseSchema>
 
 export const shoppingReasonSchema = z.object({
   kind: z.enum(shoppingReasonKinds),
@@ -111,8 +120,8 @@ export const shoppingPutAwaySchema = z
   .object({
     item_id: grottiIdSchema,
     place_id: idSchema.nullable(),
-    amount: z.number().nonnegative().nullable(),
-    unit: nonEmptyText(MAX_UNIT),
+    amount: z.number().nonnegative().max(MOST_IN_GROTTI).nullable(),
+    unit: nonEmptyText(MAX_GROTTI_UNIT),
   })
   .strict()
 export type ShoppingPutAway = z.infer<typeof shoppingPutAwaySchema>
