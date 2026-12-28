@@ -5,13 +5,13 @@ import { eq, inArray } from 'drizzle-orm'
 
 import type { Database } from '../db/index.ts'
 import type { HeldCount } from '../db/schema.ts'
-import type { GrottiThing, GrottiWritten } from './answers.ts'
+import type { GrottiStock, GrottiThing, GrottiWritten } from './answers.ts'
 import type { ActingFor, Answer, Counting, Refusal } from './api.ts'
 import type { GrottiWork } from './sync.ts'
 
 import { pantryItem, pantryItemPlace, pantryPlace } from '../db/schema.ts'
 import { bringStock, bringThings, itemsToBring, thingsIn } from './bringing.ts'
-import { applyThings, applyThingsIn, itemsOf, linkItem, saysItIsNotThere, takeOutOfPlace } from './copy.ts'
+import { applyThings, applyThingsIn, itemsOf, linkItem, takeOutOfPlace } from './copy.ts'
 import { heldCount, totalsOf } from './counts.ts'
 import { COUNT_FIRST } from './refusal.ts'
 
@@ -169,41 +169,6 @@ const countAgain = (
   return amount === undefined ? undefined : { level, amount, unit }
 }
 
-export const putSpotInGrotti = async (
-  writing: PantryWriting,
-  item_id: string,
-  { place_id, spot }: PantryPlacement,
-): Promise<Written> => {
-  const { db, now, at, by } = writing
-  const found = await linked(writing, item_id)
-  if (!found.ok) return found
-
-  const { item, thing_id } = found
-  const grotti_place_id = grottiPlaceOf(db, place_id)
-  if (grotti_place_id === undefined) return NOT_FOUND
-
-  const thing = await at.api.thing(thing_id)
-  if (!thing.ok) return thing
-  applyThings(db, [thing.value], now)
-  if (thing.value.removed) return NOT_FOUND
-
-  const isListed = item.placings.some((one) => one.place_id === place_id)
-  const row = thing.value.stock.find(
-    (one) => one.place_id === grotti_place_id && (isListed || !saysItIsNotThere(one)),
-  )
-  if (row?.spot === spot) return { ok: true, item_id: item.id }
-
-  const count = countAgain(row === undefined ? undefined : heldCount(row, place_id), item.unit)
-  if (count === undefined) return CANNOT_BE_SAID
-
-  const done = await taken(
-    writing,
-    at.api.setStock(thing_id, { ...count, place_id: grotti_place_id, spot }, by),
-  )
-
-  return done.ok ? { ok: true, item_id: item.id } : done
-}
-
 export const removeSpotInGrotti = async (
   { db, now, at, by }: PantryWriting,
   item_id: string,
@@ -227,6 +192,88 @@ export const removeSpotInGrotti = async (
   })
 
   return { ok: true }
+}
+
+const isThere = (row: GrottiStock | undefined): row is GrottiStock =>
+  row?.level === 'plenty' || row?.level === 'some'
+
+export interface Putting extends PantryPlacement {
+  from?: string | undefined
+}
+
+const whatIsMoved = (
+  { stock }: GrottiThing,
+  placings: NonNullable<ReturnType<typeof itemNow>>['placings'],
+  { place_id, from }: Putting,
+) => {
+  const rowIn = (wanted: string | null) => stock.find((one) => one.place_id === wanted)
+  const listed = placings.find((one) => one.place_id === place_id)
+  const left = placings.find((one) => one.place_id === from && from !== place_id)
+  const takes_from = left ?? (placings.length === 0 ? { grotti_place_id: null } : undefined)
+
+  return {
+    row: listed && rowIn(listed.grotti_place_id),
+    moving: takes_from && rowIn(takes_from.grotti_place_id),
+    left: left?.place_id,
+  }
+}
+
+const countToPut = (
+  { row, moving }: ReturnType<typeof whatIsMoved>,
+  { place_id }: Putting,
+  unit: string,
+): ReturnType<typeof countAgain> =>
+  row === undefined && moving?.level === 'out'
+    ? { level: 'out' }
+    : countAgain(row && heldCount(row, place_id), unit)
+
+const NOTHING_TO_DO: Done = { ok: true }
+
+export const putSpotInGrotti = async (
+  writing: PantryWriting,
+  item_id: string,
+  putting: Putting,
+): Promise<Written> => {
+  const { db, now, at, by } = writing
+  const { place_id, spot } = putting
+  const found = await linked(writing, item_id)
+  if (!found.ok) return found
+
+  const { item, thing_id } = found
+  const grotti_place_id = grottiPlaceOf(db, place_id)
+  if (grotti_place_id === undefined) return NOT_FOUND
+
+  const thing = await at.api.thing(thing_id)
+  if (!thing.ok) return thing
+  applyThings(db, [thing.value], now)
+  if (thing.value.removed) return NOT_FOUND
+
+  const what = whatIsMoved(thing.value, itemNow(db, item.id)?.placings ?? [], putting)
+
+  if (what.row?.spot !== spot) {
+    const count = countToPut(what, putting, item.unit)
+    if (count === undefined) return CANNOT_BE_SAID
+
+    const answer = await at.api.setStock(thing_id, { ...count, place_id: grotti_place_id, spot }, by)
+    if (!answer.ok) return answer
+    db.transaction((tx) => {
+      tx.insert(pantryItemPlace).values({ item_id: item.id, place_id, spot }).onConflictDoNothing().run()
+      applyThingsIn(tx, thingsIn(answer.value), now)
+    })
+  }
+
+  const { moving, left } = what
+  const moved = isThere(moving)
+    ? await taken(
+        writing,
+        at.api.moveStock(thing_id, { from_place_id: moving.place_id, to_place_id: grotti_place_id }, by),
+      )
+    : NOTHING_TO_DO
+  if (!moved.ok) return moved
+
+  const emptied = left === undefined ? NOTHING_TO_DO : await removeSpotInGrotti(writing, item.id, left)
+
+  return emptied.ok ? { ok: true, item_id: item.id } : emptied
 }
 
 export const putInPlaces = async (
@@ -280,11 +327,7 @@ export const addToGrotti = async (
 export const updateInGrotti = async (
   writing: PantryWriting,
   item_id: string,
-  wanted: {
-    name?: string | undefined
-    note?: string | undefined
-    places?: readonly PantryPlacement[] | undefined
-  },
+  wanted: { name?: string | undefined; note?: string | undefined },
 ): Promise<Written> => {
   const found = await linked(writing, item_id)
   if (!found.ok) return found
@@ -300,18 +343,7 @@ export const updateInGrotti = async (
     if (!done.ok) return done
   }
 
-  const { places } = wanted
-  if (places === undefined) return { ok: true, item_id: item.id }
-
-  const placings = itemNow(writing.db, item.id)?.placings ?? []
-  for (const { place_id } of placings.filter(
-    (one) => !places.some((kept) => kept.place_id === one.place_id),
-  )) {
-    const done = await removeSpotInGrotti(writing, item.id, place_id)
-    if (!done.ok) return done
-  }
-
-  return await putInPlaces(writing, item.id, places)
+  return { ok: true, item_id: item.id }
 }
 
 const withdrawHere = ({ db, now }: PantryWriting, item_id: string) => {

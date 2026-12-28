@@ -140,20 +140,6 @@ const isTakenByAnother = async (
 ): Promise<boolean> =>
   wanted !== undefined && nameKey(wanted) !== nameKey(name) && (await nameTaken(db, wanted, id))
 
-const knownParts = async (
-  db: Database,
-  { allergy_item_ids, places }: Pick<PantryUpdate, 'allergy_item_ids' | 'places'>,
-) => {
-  const tags = await knownTags(db, allergy_item_ids ?? [])
-  const placements = await knownPlacements(db, places ?? [])
-  if (tags === undefined || placements === undefined) return undefined
-
-  return {
-    tags: allergy_item_ids === undefined ? undefined : tags,
-    placements: places === undefined ? undefined : placements,
-  }
-}
-
 const countHere = (
   db: Database,
   id: string,
@@ -437,7 +423,12 @@ export const registerPantryRoutes = (
       const item = await oneItem(db, id)
       if (item === undefined || item.withdrawn_at !== null) return sendError(reply, 404)
 
-      const known = await knownPlacements(db, [{ place_id: placeId, spot: body.spot }])
+      const { spot, from } = body
+      const rooms = [placeId, ...(from === undefined ? [] : [from])]
+      const known = await knownPlacements(
+        db,
+        rooms.map((place_id) => ({ place_id, spot })),
+      )
       if (known === undefined) return sendError(reply, 404)
 
       const viewer = await viewerFor(request, { db, sessions })
@@ -447,17 +438,24 @@ export const registerPantryRoutes = (
       if (writing !== undefined) {
         return await answerWritten(
           reply,
-          await putSpotInGrotti(writing, id, { place_id: placeId, spot: body.spot }),
+          await putSpotInGrotti(writing, id, { place_id: placeId, spot, from }),
         )
       }
 
-      await db
-        .insert(pantryItemPlace)
-        .values({ item_id: id, place_id: placeId, spot: body.spot })
-        .onConflictDoUpdate({
-          target: [pantryItemPlace.item_id, pantryItemPlace.place_id],
-          set: { spot: body.spot },
-        })
+      db.transaction((tx) => {
+        if (from !== undefined) {
+          tx.delete(pantryItemPlace)
+            .where(and(eq(pantryItemPlace.item_id, id), eq(pantryItemPlace.place_id, from)))
+            .run()
+        }
+        tx.insert(pantryItemPlace)
+          .values({ item_id: id, place_id: placeId, spot })
+          .onConflictDoUpdate({
+            target: [pantryItemPlace.item_id, pantryItemPlace.place_id],
+            set: { spot },
+          })
+          .run()
+      })
 
       return await answer(reply, id)
     },
@@ -551,11 +549,11 @@ export const registerPantryRoutes = (
     const body = bodyOf(pantryUpdateSchema, request)
     if (body === undefined || isEmptyPatch(body)) return sendError(reply, 400)
 
-    const { allergy_item_ids, places, ...fields } = body
-    const parts = await knownParts(db, { allergy_item_ids, places })
-    if (parts === undefined) return sendError(reply, 400)
+    const { allergy_item_ids, ...fields } = body
+    const known = await knownTags(db, allergy_item_ids ?? [])
+    if (known === undefined) return sendError(reply, 400)
 
-    const { tags, placements } = parts
+    const tags = allergy_item_ids === undefined ? undefined : known
     const existing = await oneItem(db, request.params.id)
     if (existing === undefined) return sendError(reply, 404)
 
@@ -568,13 +566,12 @@ export const registerPantryRoutes = (
 
     if (writing === undefined) {
       if (!isEmptyPatch(fields)) await db.update(pantryItem).set(fields).where(eq(pantryItem.id, existing.id))
-      if (placements !== undefined) await setPlaces(db, existing.id, placements)
       await keepHere(existing.id, fields, tags)
 
       return await answer(reply, existing.id)
     }
 
-    const written = await updateInGrotti(writing, existing.id, { ...fields, places: placements })
+    const written = await updateInGrotti(writing, existing.id, fields)
     if (written.ok) await keepHere(written.item_id, fields, tags)
 
     return await answerWritten(reply, written)

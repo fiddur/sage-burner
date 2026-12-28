@@ -23,6 +23,7 @@ import { useShowsPantry } from '../installation.tsx'
 import { IconButton } from './IconButton.tsx'
 import { PantryNote } from './PantryNote.tsx'
 import { NAMELESS } from './PersonBadge.tsx'
+import { Unchecked } from './Unchecked.tsx'
 
 const MATCHES = 6
 
@@ -203,6 +204,7 @@ const Row = ({
         {counted && line.pantry !== null && (
           <span class="form-note">{standing({ ...line.pantry, unit: line.unit })}</span>
         )}
+        {line.pantry?.unchecked === true && <Unchecked />}
         {line.pantry !== null && heads !== null && line.pantry.allergies.length > 0 && (
           <Warning
             allergies={line.pantry.allergies}
@@ -378,6 +380,7 @@ const AddIngredient = ({
             >
               <span>
                 {item.name} <span class="form-note">{item.unit}</span> <Tags allergies={item.allergies} />
+                {item.unchecked && <Unchecked />}
               </span>
               {counted && <span class="form-note">{standing(item)}</span>}
             </button>

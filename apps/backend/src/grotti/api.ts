@@ -102,6 +102,11 @@ export interface GrottiApi {
     by?: ActingFor,
     stamp?: Stamp,
   ) => Promise<Answer<GrottiWritten>>
+  moveStock: (
+    thing: string,
+    places: { from_place_id: string | null; to_place_id: string | null },
+    by: ActingFor,
+  ) => Promise<Answer<GrottiWritten>>
   lists: (household: string) => Promise<Answer<{ id: string; name: string }[]>>
   createList: (household: string, name: string) => Promise<Answer<GrottiList>>
   list: (id: string) => Promise<Answer<GrottiList>>
@@ -174,6 +179,8 @@ export const createGrottiApi = (ask: Ask): GrottiApi => {
         path: `${thing(id)}/stock`,
         body: { ...counting, acting_for, change },
       }),
+    moveStock: (id, places, acting_for) =>
+      read(writtenAnswer, { method: 'POST', path: `${thing(id)}/move`, body: { ...places, acting_for } }),
     lists: async (id) =>
       mapped(
         await read(listsAnswer, { method: 'GET', path: `/api/lists?household_id=${encodeURIComponent(id)}` }),

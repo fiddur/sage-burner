@@ -43,6 +43,7 @@ export const mealIngredientSchema = z.object({
   pantry: z
     .object({
       places: z.array(pantryPlacingSchema),
+      unchecked: z.boolean(),
       stock_level: z.enum(stockLevels).nullable(),
       stock_amount: z.number().nonnegative().nullable(),
       allergies: z.array(allergyTagSchema),

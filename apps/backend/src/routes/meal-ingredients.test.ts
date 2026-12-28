@@ -1,6 +1,7 @@
 import type { Meal, Thread } from '@sage-burner/shared'
 import type { FastifyInstance } from 'fastify'
 
+import { eq } from 'drizzle-orm'
 import { randomUUID } from 'node:crypto'
 import { afterEach, describe, expect, it } from 'vitest'
 
@@ -247,6 +248,20 @@ describe('the ingredients of a sitting', () => {
     const response = await add(server, ada.cookie, mealId, { pantry_item_id: rice, amount: 1 })
 
     expect(response.json().meal.ingredients[0].pantry.allergies).toEqual([])
+  })
+
+  it('says whether anybody has looked at what the pick contains', async () => {
+    const { server, ada, mealId } = await setUp()
+    const [rice, lentils] = [await givenPantryItem('Rice, basmati'), await givenPantryItem('Lentils, red')]
+    await db().update(pantryItem).set({ unchecked: true }).where(eq(pantryItem.id, lentils))
+
+    await add(server, ada.cookie, mealId, { pantry_item_id: rice, amount: 1 })
+    const response = await add(server, ada.cookie, mealId, { pantry_item_id: lentils, amount: 1 })
+
+    expect(response.json().meal.ingredients).toMatchObject([
+      { name: 'Rice, basmati', pantry: { unchecked: false } },
+      { name: 'Lentils, red', pantry: { unchecked: true } },
+    ])
   })
 
   it('takes a special buy as the cook wrote it', async () => {

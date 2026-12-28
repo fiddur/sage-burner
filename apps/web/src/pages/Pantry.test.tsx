@@ -12,7 +12,7 @@ import { BurnProvider } from '../burn.tsx'
 import { InstallationProvider } from '../installation.tsx'
 import { createRemembered, RememberedProvider } from '../remembered.tsx'
 import { ViewerProvider } from '../viewer.tsx'
-import { Pantry } from './Pantry.tsx'
+import { changesIn, Pantry } from './Pantry.tsx'
 
 afterEach(cleanup)
 
@@ -833,6 +833,42 @@ describe('taking inventory one room at a time', () => {
         note: '',
         places: [{ place_id: 'pl-3', spot: 'R5' }],
       }),
+    )
+  })
+
+  it('takes what is counted along to only one of the rooms it gets', () => {
+    const start = thing({ places: [{ place_id: 'pl-1', name: 'Kitchen', spot: '' }] })
+    const places = [
+      { place_id: 'pl-2', spot: 'R2' },
+      { place_id: 'pl-3', spot: '' },
+    ]
+
+    expect(changesIn(start, { ...start, places, allergy_item_ids: [] })).toEqual({
+      fields: {},
+      put: [
+        { place_id: 'pl-2', spot: 'R2', from: 'pl-1' },
+        { place_id: 'pl-3', spot: '' },
+      ],
+      out: [],
+    })
+  })
+
+  it('moves a thing when it gets another room for the ones it leaves', async () => {
+    const putPantrySpot = vi.fn<PantryApi['putPantrySpot']>(() => Promise.resolve({ item: thing() }))
+    renderPage(stub({ putPantrySpot }), ADMIN)
+    await counting()
+
+    fireEvent.click(screen.getByLabelText('Edit Oatmeal'))
+    for (const room of ['Hallway', 'Cellar', 'Kitchen']) {
+      fireEvent.click(screen.getByLabelText(`In the ${room}, for Oatmeal`))
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(putPantrySpot.mock.calls).toEqual([
+        ['p-1', 'pl-1', { spot: '', from: 'pl-2' }],
+        ['p-1', 'pl-1', { spot: '', from: 'pl-3' }],
+      ]),
     )
   })
 

@@ -3515,6 +3515,7 @@ a.song-row:hover .song-what {
 }
 
 .pantry-unchecked {
+  justify-self: start;
   padding: 0 0.5rem;
   border: 1px solid var(--sage);
   border-radius: 0.75rem;

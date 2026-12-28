@@ -149,8 +149,9 @@ the room follows it.
 under `requireApproved`, beside counting rather than beside the catalogue. Somebody
 moving a bucket from the hallway to the cellar is reporting a fact about the house,
 exactly as counting is; waiting for an admin would mean the page goes stale the first
-afternoon somebody tidies. What is on the list stays admin's, so the add and the pen
-take the rooms too and an unknown room there is a 400 rather than a dropped id.
+afternoon somebody tidies. What is on the list stays admin's, so the add takes the rooms
+too and an unknown room there is a 400 rather than a dropped id. The pen writes each room
+by itself, and names the room a thing leaves for another so that its count goes along.
 
 **The walk is sorted by spot, naturally**, `bySpot` in `packages/shared/src/pantry.ts`:
 "B" before "C", "R2" before "R10", and **the boxless last** because they are the ones

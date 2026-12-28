@@ -48,6 +48,7 @@ import { PantryNote } from '../components/PantryNote.tsx'
 import { PendingButton } from '../components/PendingButton.tsx'
 import { NAMELESS } from '../components/PersonBadge.tsx'
 import { Refreshing } from '../components/Refreshing.tsx'
+import { Unchecked } from '../components/Unchecked.tsx'
 import { localMoment } from '../datetime.ts'
 import { useShowsPantry } from '../installation.tsx'
 import { joinFirst, joinLink } from '../joining.ts'
@@ -146,12 +147,26 @@ interface PantryEdit extends PantryDraft {
 
 interface PantryChanges {
   fields: Partial<Omit<PantryEdit, 'places'>>
-  put: Placing[]
+  put: (Placing & { from?: string })[]
   out: string[]
 }
 
 const hasSameTags = (tags: readonly { id: string }[], ids: readonly string[]): boolean =>
   tags.length === ids.length && tags.every(({ id }) => ids.includes(id))
+
+const movesIn = (start: PantryItem['places'], places: readonly Placing[]): Omit<PantryChanges, 'fields'> => {
+  const put = places.filter(({ place_id, spot }) => spotIn(start, place_id) !== spot)
+  const out = start
+    .map(({ place_id }) => place_id)
+    .filter((id) => !places.some(({ place_id }) => place_id === id))
+  const instead = put.find(({ place_id }) => spotIn(start, place_id) === undefined)
+  if (instead === undefined || out.length === 0) return { put, out }
+
+  return {
+    put: [...out.map((from) => ({ ...instead, from })), ...put.filter((one) => one !== instead)],
+    out: [],
+  }
+}
 
 export const changesIn = (
   start: Pick<PantryItem, 'allergies' | 'kind' | 'name' | 'note' | 'places' | 'unchecked' | 'unit'>,
@@ -164,10 +179,7 @@ export const changesIn = (
     ...(unit === start.unit && !start.unchecked ? {} : { unit }),
     ...(hasSameTags(start.allergies, allergy_item_ids) && !start.unchecked ? {} : { allergy_item_ids }),
   },
-  put: places.filter(({ place_id, spot }) => spotIn(start.places, place_id) !== spot),
-  out: start.places
-    .map(({ place_id }) => place_id)
-    .filter((id) => !places.some(({ place_id }) => place_id === id)),
+  ...movesIn(start.places, places),
 })
 
 const BLANK: PantryDraft = { kind: 'staple', name: '', unit: 'pcs', note: '', places: [] }
@@ -330,7 +342,7 @@ const PantryShown = ({ api }: { api: PantryApi }) => {
   const save = async (itemId: string, { fields, put: wanted, out }: PantryChanges) => {
     const id =
       Object.keys(fields).length === 0 ? itemId : (await api.updatePantryItem(itemId, fields)).item.id
-    for (const { place_id, spot } of wanted) await api.putPantrySpot(id, place_id, { spot })
+    for (const { place_id, ...spot } of wanted) await api.putPantrySpot(id, place_id, spot)
     for (const placeId of out) await api.removePantrySpot(id, placeId)
   }
 
@@ -1022,7 +1034,7 @@ const Row = ({
         <strong>{item.name}</strong>
         <span class="pantry-kind">{pantryKindLabel[item.kind]}</span>
         <PantryNote what={item.name} note={item.note} />
-        {item.unchecked && <span class="pantry-unchecked">{UNCHECKED}</span>}
+        {item.unchecked && <Unchecked what="kind, unit and allergies" />}
         {item.allergies.map((tag) => (
           <span key={tag.id} class="allergy-tag">
             {tag.label}
@@ -1059,8 +1071,6 @@ const Row = ({
 }
 
 type OnCount = (level: null | StockLevel, amount: number | null, held: Held) => void
-
-const UNCHECKED = 'New from Grotti: kind, unit and allergies are not checked'
 
 const Counting = ({
   item,

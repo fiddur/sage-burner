@@ -113,6 +113,7 @@ const line = (over: Partial<MealIngredient> = {}): MealIngredient => ({
   amount: 1,
   bought: null,
   pantry: {
+    unchecked: false,
     places: [{ place_id: 'pl-2', name: 'Hallway', spot: 'bucket' }],
     stock_level: null,
     stock_amount: null,
@@ -836,6 +837,19 @@ describe('a list kept in Grotti', () => {
     expect(writeText).toHaveBeenCalledWith(
       '- Oatmeal · 2 kg · Sat 1 Dinner: Soup 3 kg · added by Kim · Hallway left white box',
     )
+  })
+
+  it.each([
+    ['on a phone', onAPhone],
+    ['on a wide screen', onADesktop],
+  ])('says %s that nobody has looked at what a thing contains', async (_where, on) => {
+    on()
+    renderPage({
+      ...stub({}, [thing({ unchecked: true })], [aMeal()], []),
+      getShoppingList: withList({ items: [wanted()] }).getShoppingList,
+    })
+
+    expect(await screen.findByText('New from Grotti: allergies are not checked')).toBeTruthy()
   })
 
   it('warns on a phone too about who cannot eat a thing', async () => {

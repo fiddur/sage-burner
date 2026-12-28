@@ -287,6 +287,21 @@ describe('keeping what Grotti has when the pantry was copied there by hand', () 
     expect(kitchen.placesOf(oats).map(({ name }) => name)).toEqual(['Boxes'])
   })
 
+  it('adds no row without a room for a thing that is out in every room there', async () => {
+    here('Bread', kitchen.room('Cellar').id, '', null)
+    const bread = fake.addThing('Bread')
+    for (const name of ['Freezer', 'Shelf']) {
+      const change = { id: `out ${name}`, made_at: COPIED, seen: 0 }
+      fake.count(bread, { place_id: fake.addPlace(name).id, level: 'out', change })
+    }
+
+    await adopt()
+    for (const _time of ['once', 'again']) expect(await move()).toEqual({ ok: true })
+
+    expect(stockOf('Bread').map(([room]) => room)).toEqual(['Freezer', 'Shelf'])
+    expect(kitchen.itemNamed('Bread')).toMatchObject([{ stock_level: 'out' }])
+  })
+
   it('keeps the amount of a newer count in another unit', async () => {
     const cellar = kitchen.room('Cellar').id
     const rice = here('Rice', cellar, 'A', null)
