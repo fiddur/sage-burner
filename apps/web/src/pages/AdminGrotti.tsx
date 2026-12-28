@@ -327,8 +327,9 @@ const Choose = ({
           class="form"
           onSubmit={(submitted) => {
             submitted.preventDefault()
-            if (chosen !== undefined && onBoth !== undefined)
-              {onChoose({ household_id: chosen, on_both: onBoth })}
+            if (chosen !== undefined && onBoth !== undefined) {
+              onChoose({ household_id: chosen, on_both: onBoth })
+            }
           }}
         >
           <fieldset class="grotti-households">

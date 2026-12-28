@@ -86,8 +86,8 @@ pantry is read, as after connecting again, it is also noticed when a thing that 
 is older there than here, or unknown there. A copy that has had more changes than were ever
 seen here before this app asks again is not noticed otherwise. Then nothing here is removed,
 and the pantry moves again by itself, which hides the pages for as long as that takes. Newer
-counts, what the burns need and **Need more** are sent again. Names, notes and spots follow
-the older copy, and what was removed in Grotti after that copy was made comes back. A room
+counts, what the burns need and **Need more** are sent again. Names and spots follow
+the older copy, notes only where it has one, and what was removed in Grotti after that copy was made comes back. A room
 that was removed in Grotti after the copy was made can be counted twice, and what was taken out of
 a room with ✕ can be back in it, so look at those.
 
